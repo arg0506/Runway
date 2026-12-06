@@ -1,3 +1,5 @@
+'use client';
+
 import { useEffect, useState } from 'react';
 import { VersionedTransaction } from '@solana/web3.js';
 import { useConnection, useWallet } from '@solana/wallet-adapter-react';
@@ -37,6 +39,7 @@ export function FixDrawer({
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copiedProposal, setCopiedProposal] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
   const loadQuote = async () => {
     setError(null);
@@ -62,9 +65,25 @@ export function FixDrawer({
     }
   }, [open, alertId, session.mode]);
 
+  useEffect(() => {
+    if (!open) return;
+    const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [open, onClose]);
+
   if (!open) return null;
 
-  const isExpired = quote ? new Date(quote.expires_at).getTime() <= Date.now() : false;
+  const expiresInSec = quote
+    ? Math.max(0, Math.round((new Date(quote.expires_at).getTime() - nowMs) / 1000))
+    : 0;
+  const isExpired = quote ? expiresInSec <= 0 : false;
 
   const handleExecuteSwap = async () => {
     if (!quote || session.mode !== 'owner') return;
@@ -131,7 +150,7 @@ export function FixDrawer({
 
         {quote && (
           <>
-            <div className="card" style={{ background: '#0b1324' }}>
+            <div className="card-surface">
               <div className="between">
                 <div>
                   <div className="muted" style={{ fontSize: '0.8rem' }}>
@@ -157,6 +176,8 @@ export function FixDrawer({
                 <span>Price impact: {quote.price_impact_bps} bps</span>
                 <span>·</span>
                 <span>Slippage cap: {quote.slippage_bps} bps</span>
+                <span>·</span>
+                <span>{isExpired ? 'Quote expired' : `Expires in ${expiresInSec}s`}</span>
               </div>
             </div>
 
