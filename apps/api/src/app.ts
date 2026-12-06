@@ -1121,6 +1121,14 @@ export function createApp(config: AppConfig, deps: AppDependencies = {}) {
         };
         db.saveAction(updated);
 
+        if (nextStatus === 'CONFIRMED') {
+          await syncWalletAlerts({
+            walletAddress: claims.sub,
+            db,
+            coingecko,
+          }).catch(() => undefined);
+        }
+
         return {
           statusCode: 200,
           headers: responseHeaders,
