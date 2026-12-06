@@ -1,0 +1,22 @@
+{
+  "name": "runway-treasury",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev:api": "npm --workspace=@runway/api run dev",
+    "dev:web": "npm --workspace=@runway/web run dev",
+    "build:web": "npm --workspace=@runway/web run build",
+    "build": "npm run build:web",
+    "test:engine": "npm --workspace=@runway/engine test",
+    "test:api": "npm --workspace=@runway/api test",
+    "test:web": "npm --workspace=@runway/web test",
+    "test": "npm --workspace=@runway/engine test && npm --workspace=@runway/api test && npm --workspace=@runway/web test",
+    "e2e": "node scripts/e2e-live.mjs",
+    "release-gate": "npm run build && npm test && npm run e2e && node scripts/release-gate.mjs"
+  }
+}

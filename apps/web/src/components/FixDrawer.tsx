@@ -1,0 +1,264 @@
+import { useEffect, useState } from 'react';
+import { VersionedTransaction } from '@solana/web3.js';
+import { useConnection, useWallet } from '@solana/wallet-adapter-react';
+import { ArrowRightLeft, Check, CheckCircle2, Copy, RefreshCw, ShieldCheck, X } from 'lucide-react';
+import { runwayApi } from '../lib/api.ts';
+import type { AuthSession, SwapQuoteResponse } from '../lib/types.ts';
+
+function base64ToUint8Array(b64: string): Uint8Array {
+  const bin = window.atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) {
+    bytes[i] = bin.charCodeAt(i);
+  }
+  return bytes;
+}
+
+export function FixDrawer({
+  open,
+  session,
+  alertId,
+  sampleQuote,
+  onClose,
+  onCompleted,
+}: {
+  open: boolean;
+  session: AuthSession;
+  alertId?: string;
+  sampleQuote?: SwapQuoteResponse | null;
+  onClose: () => void;
+  onCompleted: () => void;
+}) {
+  const { connection } = useConnection();
+  const { sendTransaction } = useWallet();
+  const [quote, setQuote] = useState<SwapQuoteResponse | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [executing, setExecuting] = useState(false);
+  const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [copiedProposal, setCopiedProposal] = useState(false);
+
+  const loadQuote = async () => {
+    setError(null);
+    setStatusMsg(null);
+    if (session.mode === 'sample' || session.mode === 'watch') {
+      setQuote(sampleQuote ?? null);
+      return;
+    }
+    setLoading(true);
+    try {
+      const q = await runwayApi.getSwapQuote(session, alertId ? { alert_id: alertId } : {});
+      setQuote(q);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to fetch swap quote');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (open) {
+      void loadQuote();
+    }
+  }, [open, alertId, session.mode]);
+
+  if (!open) return null;
+
+  const isExpired = quote ? new Date(quote.expires_at).getTime() <= Date.now() : false;
+
+  const handleExecuteSwap = async () => {
+    if (!quote || session.mode !== 'owner') return;
+    setError(null);
+    setExecuting(true);
+    let actionId: string | null = null;
+    try {
+      setStatusMsg('Building & simulating transaction on Solana...');
+      const built = await runwayApi.buildSwap(session, quote.quote_id);
+      actionId = built.action_id;
+
+      setStatusMsg('Simulation passed. Waiting for wallet approval...');
+      const tx = VersionedTransaction.deserialize(base64ToUint8Array(built.unsigned_transaction));
+      const signature = await sendTransaction(tx, connection);
+
+      setStatusMsg(`Submitted (${signature.slice(0, 8)}…). Verifying on-chain confirmation...`);
+      const reported = await runwayApi.reportAction(session, built.action_id, { signature });
+      setStatusMsg(`Swap status: ${reported.status}`);
+      onCompleted();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Swap failed or rejected';
+      setError(msg);
+      if (actionId && msg.toLowerCase().includes('reject')) {
+        await runwayApi.reportAction(session, actionId, { rejected: true }).catch(() => undefined);
+      }
+    } finally {
+      setExecuting(false);
+    }
+  };
+
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div className="drawer" onClick={(e) => e.stopPropagation()}>
+        <div className="between">
+          <div>
+            <div className="muted" style={{ fontSize: '0.8rem' }}>
+              Corrective Action · Jupiter Swap
+            </div>
+            <h2 style={{ margin: '4px 0 0' }}>Convert Volatile → Stable</h2>
+          </div>
+          <button className="btn sm" onClick={onClose} aria-label="Close Fix drawer">
+            <X size={16} />
+          </button>
+        </div>
+
+        {session.mode === 'watch' && (
+          <div className="banner watch">
+            <span>Watch-only mode: Connect the owner wallet to act.</span>
+          </div>
+        )}
+
+        {session.mode === 'sample' && (
+          <div className="banner sample">
+            <span>Sample preview: Connect a real owner wallet to sign & submit swaps.</span>
+          </div>
+        )}
+
+        {loading && <div className="card muted">Fetching sized swap quote…</div>}
+        {error && (
+          <div className="card" style={{ borderColor: 'rgba(239,68,68,0.5)', color: '#fecaca' }}>
+            {error}
+          </div>
+        )}
+
+        {quote && (
+          <>
+            <div className="card" style={{ background: '#0b1324' }}>
+              <div className="between">
+                <div>
+                  <div className="muted" style={{ fontSize: '0.8rem' }}>
+                    Sell ({quote.sell_asset})
+                  </div>
+                  <div className="kpi-value" style={{ fontSize: '1.5rem' }}>
+                    {quote.sell_amount} {quote.sell_asset}
+                  </div>
+                  <div className="muted">≈ ${Number(quote.sell_usd).toLocaleString()}</div>
+                </div>
+                <ArrowRightLeft size={22} color="#14b8a6" />
+                <div style={{ textAlign: 'right' }}>
+                  <div className="muted" style={{ fontSize: '0.8rem' }}>
+                    Min received ({quote.buy_asset})
+                  </div>
+                  <div className="kpi-value" style={{ fontSize: '1.5rem', color: '#86efac' }}>
+                    {Number(quote.min_out).toLocaleString()} {quote.buy_asset}
+                  </div>
+                  <div className="muted">Expected: {Number(quote.expected_out).toLocaleString()}</div>
+                </div>
+              </div>
+              <div className="row muted" style={{ marginTop: 12, fontSize: '0.82rem' }}>
+                <span>Price impact: {quote.price_impact_bps} bps</span>
+                <span>·</span>
+                <span>Slippage cap: {quote.slippage_bps} bps</span>
+              </div>
+            </div>
+
+            <div className="card" style={{ padding: 0 }}>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Metric</th>
+                    <th>Before</th>
+                    <th>After</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>Stable runway</td>
+                    <td className="mono">{quote.before.stableRunwayDays?.toFixed(1) ?? '—'} d</td>
+                    <td className="mono" style={{ color: '#86efac' }}>
+                      {quote.after.stableRunwayDays?.toFixed(1) ?? '—'} d
+                    </td>
+                  </tr>
+                  <tr>
+                    <td>Underfunded day</td>
+                    <td className="mono">
+                      {quote.before.stableUnderfundedDay !== null ? `day ${quote.before.stableUnderfundedDay}` : 'None (90d)'}
+                    </td>
+                    <td className="mono" style={{ color: '#86efac' }}>
+                      {quote.after.stableUnderfundedDay !== null ? `day ${quote.after.stableUnderfundedDay}` : 'None (90d)'}
+                    </td>
+                  </tr>
+                  <tr>
+                    <td>Volatile exposure</td>
+                    <td className="mono">{quote.before.volatileExposurePct.toFixed(1)}%</td>
+                    <td className="mono" style={{ color: '#86efac' }}>
+                      {quote.after.volatileExposurePct.toFixed(1)}%
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            {Number(quote.remaining_gap_usd) > 0 && (
+              <div className="banner sample">
+                <span>
+                  Volatile holdings cannot cover the full gap. Remaining shortfall: $
+                  {Number(quote.remaining_gap_usd).toLocaleString()} (or reduce burn by $
+                  {Number(quote.burn_reduction_needed_monthly_usd).toLocaleString()}/mo).
+                </span>
+              </div>
+            )}
+
+            <div className="honesty-box">
+              <ShieldCheck size={15} style={{ verticalAlign: 'text-bottom', marginRight: 6 }} />
+              {quote.note}
+            </div>
+
+            {statusMsg && (
+              <div className="chip healthy" style={{ padding: '10px 14px', borderRadius: 10 }}>
+                <CheckCircle2 size={16} />
+                <span>{statusMsg}</span>
+              </div>
+            )}
+
+            <div className="row" style={{ justifyContent: 'space-between' }}>
+              <div className="row">
+                <button className="btn" onClick={loadQuote} disabled={loading || executing}>
+                  <RefreshCw size={15} /> Re-quote
+                </button>
+                <button
+                  className="btn"
+                  onClick={async () => {
+                    const text = [
+                      `Runway Treasury — Multisig Corrective Swap Proposal (${session.address})`,
+                      `Action: Swap ${quote.sell_amount} ${quote.sell_asset} (~$${quote.sell_usd}) -> ${quote.buy_asset} via Jupiter`,
+                      `Min received: ${quote.min_out} ${quote.buy_asset} (max slippage ${quote.slippage_bps} bps)`,
+                      `Impact: Stable runway ${quote.before.stableRunwayDays?.toFixed(1) ?? '—'}d -> ${quote.after.stableRunwayDays?.toFixed(1) ?? '—'}d; Volatile exposure ${quote.before.volatileExposurePct.toFixed(1)}% -> ${quote.after.volatileExposurePct.toFixed(1)}%`,
+                    ].join('\n');
+                    await navigator.clipboard.writeText(text);
+                    setCopiedProposal(true);
+                    setTimeout(() => setCopiedProposal(false), 2000);
+                  }}
+                >
+                  {copiedProposal ? <Check size={15} /> : <Copy size={15} />}
+                  {copiedProposal ? 'Copied Proposal' : 'Copy Multisig Proposal'}
+                </button>
+              </div>
+              <button
+                className="btn primary"
+                disabled={session.mode !== 'owner' || executing || isExpired}
+                onClick={handleExecuteSwap}
+              >
+                {session.mode !== 'owner'
+                  ? 'Connect the owner wallet to act'
+                  : isExpired
+                    ? 'Quote expired — re-quote'
+                    : executing
+                      ? 'Submitting…'
+                      : 'Approve in wallet'}
+              </button>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

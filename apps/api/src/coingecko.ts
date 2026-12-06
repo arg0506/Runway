@@ -1,0 +1,333 @@
+import {
+  ALLOWLISTED_STABLECOIN_MINTS,
+  NATIVE_SOL_ADDRESS,
+  USDC_MINT,
+  USDT_MINT,
+  WRAPPED_SOL_MINT,
+} from '@runway/engine';
+import type {
+  HistoricalPricePoint,
+  HoldingInput,
+  TransferRecord,
+} from '@runway/engine';
+import type { AppConfig } from './config.ts';
+import { SolanaRpcClient } from './solana.ts';
+
+interface CacheEntry<T> {
+  value: T;
+  fetchedAtMs: number;
+  expiresAtMs: number;
+}
+
+export interface DataQualityMeta {
+  observedAt: string;
+  dataAgeMinutes: number;
+  cached: boolean;
+  source: 'coingecko_pro';
+  stale: boolean;
+  error: string | null;
+}
+
+export interface AttributionMeta {
+  provider: 'CoinGecko';
+  label: 'Data by CoinGecko';
+  url: 'https://www.coingecko.com';
+  observedAt: string;
+}
+
+export class CoinGeckoClient {
+  private readonly config: AppConfig;
+  private readonly fetchImpl: typeof fetch;
+  private readonly solanaRpc: SolanaRpcClient;
+  private readonly cache = new Map<string, CacheEntry<unknown>>();
+
+  constructor(config: AppConfig, fetchImpl: typeof fetch = fetch) {
+    this.config = config;
+    this.fetchImpl = fetchImpl;
+    this.solanaRpc = new SolanaRpcClient(config, fetchImpl);
+  }
+
+  private async requestJson<T>(
+    path: string,
+    ttlMs: number,
+  ): Promise<{ data: T; cached: boolean; fetchedAtMs: number }> {
+    const now = Date.now();
+    const existing = this.cache.get(path) as CacheEntry<T> | undefined;
+    if (existing && existing.expiresAtMs > now) {
+      return { data: existing.value, cached: true, fetchedAtMs: existing.fetchedAtMs };
+    }
+
+    const base = this.config.coingeckoBaseUrl.replace(/\/$/, '');
+    const headers: Record<string, string> = { accept: 'application/json' };
+    if (this.config.coingeckoApiKey) {
+      headers['x-cg-pro-api-key'] = this.config.coingeckoApiKey;
+    }
+
+    const res = await this.fetchImpl(`${base}${path}`, { headers });
+    if (!res.ok) {
+      throw new Error(`CoinGecko API error (${res.status}) on ${path}`);
+    }
+
+    const json = (await res.json()) as T;
+    this.cache.set(path, {
+      value: json,
+      fetchedAtMs: now,
+      expiresAtMs: now + ttlMs,
+    });
+
+    return { data: json, cached: false, fetchedAtMs: now };
+  }
+
+  async getWalletHoldings(address: string): Promise<{
+    holdings: HoldingInput[];
+    dataQuality: DataQualityMeta;
+    attribution: AttributionMeta;
+  }> {
+    const path = `/onchain/wallets/${encodeURIComponent(address)}/balances?networks=solana`;
+
+    if (this.config.coingeckoApiKey) {
+      try {
+        const { data, cached, fetchedAtMs } = await this.requestJson<{
+          data?: Array<{ attributes?: Record<string, unknown> }>;
+        }>(path, 45_000);
+
+        const observedAt = new Date(fetchedAtMs).toISOString();
+        const dataAgeMinutes = Math.max(0, Math.round((Date.now() - fetchedAtMs) / 60_000));
+        const rows = Array.isArray(data.data) ? data.data : [];
+
+        const holdings: HoldingInput[] = rows.map((entry) => {
+          const attrs = entry.attributes ?? {};
+          const rawMint = String(attrs['token_address'] ?? '');
+          const mint = rawMint === NATIVE_SOL_ADDRESS ? WRAPPED_SOL_MINT : rawMint;
+          const symbol = String(attrs['symbol'] ?? (mint === WRAPPED_SOL_MINT ? 'SOL' : 'UNKNOWN'));
+          const name = attrs['name'] ? String(attrs['name']) : undefined;
+          const amount = Number(attrs['amount'] ?? 0);
+          const rawPrice = attrs['price_usd'];
+          const priceUsd =
+            rawPrice === null || rawPrice === undefined || rawPrice === ''
+              ? null
+              : Number(rawPrice);
+          const isStablecoin = ALLOWLISTED_STABLECOIN_MINTS.has(mint);
+
+          return {
+            mint,
+            symbol,
+            ...(name ? { name } : {}),
+            amount: Number.isFinite(amount) ? amount : 0,
+            priceUsd: priceUsd !== null && Number.isFinite(priceUsd) ? priceUsd : null,
+            isStablecoin,
+            observedAt,
+          };
+        });
+
+        return {
+          holdings,
+          dataQuality: {
+            observedAt,
+            dataAgeMinutes,
+            cached,
+            source: 'coingecko_pro',
+            stale: false,
+            error: null,
+          },
+          attribution: {
+            provider: 'CoinGecko',
+            label: 'Data by CoinGecko',
+            url: 'https://www.coingecko.com',
+            observedAt,
+          },
+        };
+      } catch (err) {
+        return this.fallbackHoldingsFromRpc(
+          address,
+          err instanceof Error ? err.message : 'CoinGecko unavailable',
+        );
+      }
+    }
+
+    return this.fallbackHoldingsFromRpc(
+      address,
+      'COINGECKO_API_KEY not configured in .env; using Solana RPC balances + public CoinGecko spot prices where available.',
+    );
+  }
+
+  private async fallbackHoldingsFromRpc(
+    address: string,
+    reason: string,
+  ): Promise<{
+    holdings: HoldingInput[];
+    dataQuality: DataQualityMeta;
+    attribution: AttributionMeta;
+  }> {
+    const observedAt = new Date().toISOString();
+    let holdings: HoldingInput[] = [];
+
+    try {
+      holdings = await this.solanaRpc.getBalances(address);
+    } catch {
+      return {
+        holdings: [],
+        dataQuality: {
+          observedAt,
+          dataAgeMinutes: 0,
+          cached: false,
+          source: 'coingecko_pro',
+          stale: true,
+          error: `${reason} (and Solana RPC fallback failed)`,
+        },
+        attribution: {
+          provider: 'CoinGecko',
+          label: 'Data by CoinGecko',
+          url: 'https://www.coingecko.com',
+          observedAt,
+        },
+      };
+    }
+
+    // Best-effort keyless CoinGecko spot prices for SOL, USDC, USDT
+    try {
+      const priceRes = await this.fetchImpl(
+        'https://api.coingecko.com/api/v3/simple/price?ids=solana,usd-coin,tether&vs_currencies=usd',
+        { headers: { accept: 'application/json' } },
+      );
+      if (priceRes.ok) {
+        const prices = (await priceRes.json()) as {
+          solana?: { usd?: number };
+          'usd-coin'?: { usd?: number };
+          tether?: { usd?: number };
+        };
+        holdings = holdings.map((h) => {
+          if (h.mint === WRAPPED_SOL_MINT && prices.solana?.usd !== undefined) {
+            return { ...h, priceUsd: prices.solana.usd, observedAt };
+          }
+          if (h.mint === USDC_MINT && prices['usd-coin']?.usd !== undefined) {
+            return { ...h, priceUsd: prices['usd-coin'].usd, observedAt };
+          }
+          if (h.mint === USDT_MINT && prices.tether?.usd !== undefined) {
+            return { ...h, priceUsd: prices.tether.usd, observedAt };
+          }
+          return h;
+        });
+      }
+    } catch {
+      // Leave unpriced tokens as priceUsd: null per §6.1
+    }
+
+    return {
+      holdings,
+      dataQuality: {
+        observedAt,
+        dataAgeMinutes: 0,
+        cached: false,
+        source: 'coingecko_pro',
+        stale: true,
+        error: reason,
+      },
+      attribution: {
+        provider: 'CoinGecko',
+        label: 'Data by CoinGecko',
+        url: 'https://www.coingecko.com',
+        observedAt,
+      },
+    };
+  }
+
+  async getWalletTransfers(address: string): Promise<{
+    transfers: TransferRecord[];
+    observedAt: string;
+    warning?: string;
+  }> {
+    if (!this.config.coingeckoApiKey) {
+      return {
+        transfers: [],
+        observedAt: new Date().toISOString(),
+        warning: 'COINGECKO_API_KEY not configured in .env; auto-detection requires CoinGecko Analyst API access.',
+      };
+    }
+    const path = `/onchain/networks/solana/wallets/${encodeURIComponent(address)}/transfers`;
+    const { data, fetchedAtMs } = await this.requestJson<{
+      data?: Array<{ id?: string; attributes?: Record<string, unknown> }>;
+    }>(path, 60_000);
+
+    const rows = Array.isArray(data.data) ? data.data : [];
+    const normalizedAddr = address.trim();
+
+    const transfers: TransferRecord[] = rows.map((entry, idx) => {
+      const attrs = entry.attributes ?? {};
+      const fromAddr = String(attrs['from_address'] ?? '');
+      const toAddr = String(attrs['to_address'] ?? '');
+      const isOutgoing = fromAddr === normalizedAddr || (toAddr !== normalizedAddr && fromAddr !== '');
+      const direction: 'OUT' | 'IN' = isOutgoing ? 'OUT' : 'IN';
+      const counterparty = direction === 'OUT' ? toAddr : fromAddr;
+      const rawMint = String(attrs['token_address'] ?? '');
+      const mint = rawMint === NATIVE_SOL_ADDRESS ? WRAPPED_SOL_MINT : rawMint;
+      const amount = Math.abs(Number(attrs['token_amount'] ?? attrs['amount'] ?? 0));
+      const rawUsd = attrs['volume_usd'] ?? attrs['value_usd'];
+      const usdValue =
+        rawUsd === null || rawUsd === undefined || rawUsd === '' ? null : Math.abs(Number(rawUsd));
+
+      return {
+        signature: String(attrs['tx_hash'] ?? entry.id ?? `tx-${idx}`),
+        timestamp: String(attrs['block_timestamp'] ?? new Date(fetchedAtMs).toISOString()),
+        direction,
+        counterparty,
+        mint,
+        symbol: String(attrs['token_symbol'] ?? 'TOKEN'),
+        amount: Number.isFinite(amount) ? amount : 0,
+        usdValue: usdValue !== null && Number.isFinite(usdValue) ? usdValue : null,
+      };
+    });
+
+    return {
+      transfers,
+      observedAt: new Date(fetchedAtMs).toISOString(),
+    };
+  }
+
+  async getHistoricalPrices(coinId = 'solana', days = 365): Promise<{
+    prices: HistoricalPricePoint[];
+    observedAt: string;
+  }> {
+    let rawPrices: Array<[number, number]> = [];
+    let fetchedAtMs = Date.now();
+
+    if (this.config.coingeckoApiKey) {
+      const toSec = Math.floor(Date.now() / 1000);
+      const fromSec = toSec - days * 86_400;
+      const path = `/coins/${encodeURIComponent(coinId)}/market_chart/range?vs_currency=usd&from=${fromSec}&to=${toSec}`;
+      const res = await this.requestJson<{
+        prices?: Array<[number, number]>;
+      }>(path, 15 * 60_000);
+      rawPrices = res.data.prices ?? [];
+      fetchedAtMs = res.fetchedAtMs;
+    } else {
+      const publicRes = await this.fetchImpl(
+        `https://api.coingecko.com/api/v3/coins/${encodeURIComponent(coinId)}/market_chart?vs_currency=usd&days=${days}`,
+        { headers: { accept: 'application/json' } },
+      );
+      if (!publicRes.ok) {
+        throw new Error(`CoinGecko public market_chart error (${publicRes.status})`);
+      }
+      const json = (await publicRes.json()) as { prices?: Array<[number, number]> };
+      rawPrices = json.prices ?? [];
+    }
+
+    const byDate = new Map<string, number>();
+    for (const pair of rawPrices) {
+      const [tsMs, price] = pair;
+      if (typeof tsMs === 'number' && typeof price === 'number' && Number.isFinite(price)) {
+        const day = new Date(tsMs).toISOString().slice(0, 10);
+        byDate.set(day, price);
+      }
+    }
+
+    const prices: HistoricalPricePoint[] = [...byDate.entries()]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([date, priceUsd]) => ({ date, priceUsd }));
+
+    return {
+      prices,
+      observedAt: new Date(fetchedAtMs).toISOString(),
+    };
+  }
+}

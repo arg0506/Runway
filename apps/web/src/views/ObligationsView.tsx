@@ -1,0 +1,403 @@
+import { useState } from 'react';
+import { Check, Plus, RefreshCw, Trash2, TrendingUp, X } from 'lucide-react';
+import type { Frequency, Obligation, ObligationCategory, RevenueStream } from '@runway/engine';
+import type { AuthSession } from '../lib/types.ts';
+
+export function ObligationsView({
+  session,
+  obligations,
+  revenues,
+  onDetectRefresh,
+  onConfirm,
+  onIgnore,
+  onToggleActive,
+  onDelete,
+  onAddManual,
+  onConfirmRevenue,
+  onIgnoreRevenue,
+  onToggleRevenueActive,
+  onDeleteRevenue,
+  onAddManualRevenue,
+}: {
+  session: AuthSession;
+  obligations: Obligation[];
+  revenues: RevenueStream[];
+  onDetectRefresh: () => Promise<void>;
+  onConfirm: (id: string) => Promise<void>;
+  onIgnore: (id: string) => Promise<void>;
+  onToggleActive: (id: string, active: boolean) => Promise<void>;
+  onDelete: (id: string) => Promise<void>;
+  onAddManual: (payload: {
+    name: string;
+    category: ObligationCategory;
+    payee: string;
+    asset: string;
+    amountUsd: number;
+    frequency: Frequency;
+    nextDueDate: string;
+  }) => Promise<void>;
+  onConfirmRevenue: (id: string) => Promise<void>;
+  onIgnoreRevenue: (id: string) => Promise<void>;
+  onToggleRevenueActive: (id: string, active: boolean) => Promise<void>;
+  onDeleteRevenue: (id: string) => Promise<void>;
+  onAddManualRevenue: (payload: {
+    name: string;
+    payer: string;
+    asset: string;
+    monthlyAmountUsd: number;
+    frequency: Frequency;
+    nextExpectedDate: string;
+  }) => Promise<void>;
+}) {
+  const [refreshing, setRefreshing] = useState(false);
+  const [showAdd, setShowAdd] = useState(false);
+  const [showAddRev, setShowAddRev] = useState(false);
+
+  const [name, setName] = useState('');
+  const [category, setCategory] = useState<ObligationCategory>('PAYROLL');
+  const [payee, setPayee] = useState('');
+  const [amount, setAmount] = useState('');
+  const [frequency, setFrequency] = useState<Frequency>('MONTHLY');
+  const [nextDueDate, setNextDueDate] = useState(new Date().toISOString().slice(0, 10));
+
+  const [revName, setRevName] = useState('');
+  const [revPayer, setRevPayer] = useState('');
+  const [revMonthlyUsd, setRevMonthlyUsd] = useState('');
+  const [revFreq, setRevFreq] = useState<Frequency>('MONTHLY');
+  const [revNextDate, setRevNextDate] = useState(new Date().toISOString().slice(0, 10));
+
+  const suggested = obligations.filter((o) => o.status === 'SUGGESTED');
+  const confirmed = obligations.filter((o) => o.status === 'CONFIRMED');
+  const suggestedRevs = revenues.filter((r) => r.status === 'SUGGESTED');
+  const confirmedRevs = revenues.filter((r) => r.status === 'CONFIRMED');
+
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    try {
+      await onDetectRefresh();
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
+  const handleCreate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const amountUsd = Number(amount);
+    if (!name.trim() || !Number.isFinite(amountUsd) || amountUsd <= 0) return;
+    await onAddManual({
+      name: name.trim(),
+      category,
+      payee: payee.trim() || 'manual-payee',
+      asset: 'USDC',
+      amountUsd,
+      frequency,
+      nextDueDate,
+    });
+    setName('');
+    setPayee('');
+    setAmount('');
+    setShowAdd(false);
+  };
+
+  const handleCreateRevenue = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const monthlyAmountUsd = Number(revMonthlyUsd);
+    if (!revName.trim() || !Number.isFinite(monthlyAmountUsd) || monthlyAmountUsd <= 0) return;
+    await onAddManualRevenue({
+      name: revName.trim(),
+      payer: revPayer.trim() || 'manual-payer',
+      asset: 'USDC',
+      monthlyAmountUsd,
+      frequency: revFreq,
+      nextExpectedDate: revNextDate,
+    });
+    setRevName('');
+    setRevPayer('');
+    setRevMonthlyUsd('');
+    setShowAddRev(false);
+  };
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+      <div className="between">
+        <div>
+          <h2 style={{ margin: 0 }}>Obligations, Payroll & Revenue</h2>
+          <div className="muted" style={{ fontSize: '0.88rem', marginTop: 4 }}>
+            Only <strong>Confirmed</strong> items affect burn and Net runway. Suggested items show their on-chain evidence.
+          </div>
+        </div>
+        <div className="row">
+          {session.mode !== 'sample' && (
+            <button className="btn" onClick={handleRefresh} disabled={refreshing}>
+              <RefreshCw size={15} /> {refreshing ? 'Scanning 120d…' : 'Scan 120d History'}
+            </button>
+          )}
+          <button className="btn primary" onClick={() => setShowAdd((s) => !s)}>
+            <Plus size={15} /> Add obligation
+          </button>
+        </div>
+      </div>
+
+      {showAdd && (
+        <form onSubmit={handleCreate} className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <h3 style={{ margin: 0 }}>New recurring or one-time obligation</h3>
+          <div className="grid-3">
+            <label>
+              <div className="muted" style={{ fontSize: '0.8rem', marginBottom: 4 }}>Name</div>
+              <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="Core team payroll" required />
+            </label>
+            <label>
+              <div className="muted" style={{ fontSize: '0.8rem', marginBottom: 4 }}>Category</div>
+              <select className="select" value={category} onChange={(e) => setCategory(e.target.value as ObligationCategory)}>
+                <option value="PAYROLL">Payroll</option>
+                <option value="CONTRACTOR">Contractor</option>
+                <option value="INFRA">Infrastructure</option>
+                <option value="OPERATIONS">Operations</option>
+                <option value="OTHER">Other</option>
+              </select>
+            </label>
+            <label>
+              <div className="muted" style={{ fontSize: '0.8rem', marginBottom: 4 }}>Amount (USD)</div>
+              <input className="input mono" type="number" step="any" min="1" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="5000" required />
+            </label>
+            <label>
+              <div className="muted" style={{ fontSize: '0.8rem', marginBottom: 4 }}>Frequency</div>
+              <select className="select" value={frequency} onChange={(e) => setFrequency(e.target.value as Frequency)}>
+                <option value="WEEKLY">Weekly</option>
+                <option value="BIWEEKLY">Biweekly</option>
+                <option value="MONTHLY">Monthly</option>
+                <option value="QUARTERLY">Quarterly</option>
+                <option value="ONE_TIME">One-time</option>
+              </select>
+            </label>
+            <label>
+              <div className="muted" style={{ fontSize: '0.8rem', marginBottom: 4 }}>Next due date</div>
+              <input className="input" type="date" value={nextDueDate} onChange={(e) => setNextDueDate(e.target.value)} required />
+            </label>
+            <label>
+              <div className="muted" style={{ fontSize: '0.8rem', marginBottom: 4 }}>Payee (optional)</div>
+              <input className="input mono" value={payee} onChange={(e) => setPayee(e.target.value)} placeholder="Address or label" />
+            </label>
+          </div>
+          <div className="row">
+            <button className="btn primary" type="submit">Save obligation</button>
+            <button className="btn" type="button" onClick={() => setShowAdd(false)}>Cancel</button>
+          </div>
+        </form>
+      )}
+
+      {/* Suggested Obligations */}
+      <div className="card">
+        <h3 style={{ margin: '0 0 12px' }}>Suggested Obligations ({suggested.length})</h3>
+        {suggested.length === 0 ? (
+          <div className="muted" style={{ fontSize: '0.9rem' }}>
+            No pending suggestions. {session.mode !== 'sample' && 'Click "Scan 120d History" or add items manually.'}
+          </div>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {suggested.map((o) => (
+              <div key={o.id} className="card between" style={{ background: '#0b1324', padding: 14 }}>
+                <div>
+                  <div className="row">
+                    <strong>{o.name}</strong>
+                    <span className="chip info">{o.confidence ?? 'MEDIUM'}</span>
+                    <span className="chip watch">{o.frequency}</span>
+                  </div>
+                  <div className="muted mono" style={{ fontSize: '0.84rem', marginTop: 4 }}>
+                    ${o.amountUsd.toLocaleString()} {o.asset} · Next due: {o.nextDueDate} · Evidence:{' '}
+                    {o.evidenceSignatures?.length ?? 0} txs
+                  </div>
+                </div>
+                <div className="row">
+                  <button className="btn primary sm" onClick={() => void onConfirm(o.id)}>
+                    <Check size={14} /> Looks right
+                  </button>
+                  <button className="btn sm" onClick={() => void onIgnore(o.id)}>
+                    <X size={14} /> Not payroll
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Confirmed Obligations */}
+      <div className="card">
+        <h3 style={{ margin: '0 0 12px' }}>Confirmed Obligations ({confirmed.length})</h3>
+        {confirmed.length === 0 ? (
+          <div className="muted" style={{ fontSize: '0.9rem' }}>
+            No confirmed obligations yet. Empty history never invents numbers — confirm a suggestion or add an item manually.
+          </div>
+        ) : (
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Category</th>
+                  <th>Amount</th>
+                  <th>Frequency</th>
+                  <th>Next due</th>
+                  <th>Status</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                {confirmed.map((o) => (
+                  <tr key={o.id}>
+                    <td>
+                      <strong>{o.name}</strong>
+                      <div className="muted mono" style={{ fontSize: '0.78rem' }}>
+                        {o.origin} {o.evidenceSignatures?.length ? `· ${o.evidenceSignatures.length} sigs` : ''}
+                      </div>
+                    </td>
+                    <td>{o.category}</td>
+                    <td className="mono">${o.amountUsd.toLocaleString()}</td>
+                    <td>{o.frequency}</td>
+                    <td className="mono">{o.nextDueDate}</td>
+                    <td>
+                      <button
+                        className={`chip ${o.active ? 'healthy' : 'info'}`}
+                        onClick={() => void onToggleActive(o.id, !o.active)}
+                        style={{ cursor: 'pointer' }}
+                      >
+                        {o.active ? 'Active' : 'Paused'}
+                      </button>
+                    </td>
+                    <td style={{ textAlign: 'right' }}>
+                      <button className="btn danger sm" onClick={() => void onDelete(o.id)} aria-label={`Delete ${o.name}`}>
+                        <Trash2 size={14} />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {/* Expected Revenue (P1) */}
+      <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <div className="between">
+          <div>
+            <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
+              <TrendingUp size={18} color="#2dd4bf" /> Expected Revenue (Net Runway)
+            </h3>
+            <div className="muted" style={{ fontSize: '0.84rem', marginTop: 4 }}>
+              Auto-detected inflows default to 0.7× trailing-90-day monthly average (30% conservatism haircut).
+            </div>
+          </div>
+          <button className="btn sm" onClick={() => setShowAddRev((s) => !s)}>
+            <Plus size={14} /> Add revenue
+          </button>
+        </div>
+
+        {showAddRev && (
+          <form onSubmit={handleCreateRevenue} className="card" style={{ background: '#0b1324', display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div className="grid-3">
+              <label>
+                <div className="muted" style={{ fontSize: '0.8rem', marginBottom: 4 }}>Stream name</div>
+                <input className="input" value={revName} onChange={(e) => setRevName(e.target.value)} placeholder="Protocol fees / retainers" required />
+              </label>
+              <label>
+                <div className="muted" style={{ fontSize: '0.8rem', marginBottom: 4 }}>Expected monthly (USD)</div>
+                <input className="input mono" type="number" step="any" min="1" value={revMonthlyUsd} onChange={(e) => setRevMonthlyUsd(e.target.value)} placeholder="4200" required />
+              </label>
+              <label>
+                <div className="muted" style={{ fontSize: '0.8rem', marginBottom: 4 }}>Frequency</div>
+                <select className="select" value={revFreq} onChange={(e) => setRevFreq(e.target.value as Frequency)}>
+                  <option value="WEEKLY">Weekly</option>
+                  <option value="BIWEEKLY">Biweekly</option>
+                  <option value="MONTHLY">Monthly</option>
+                  <option value="QUARTERLY">Quarterly</option>
+                </select>
+              </label>
+              <label>
+                <div className="muted" style={{ fontSize: '0.8rem', marginBottom: 4 }}>Next expected date</div>
+                <input className="input" type="date" value={revNextDate} onChange={(e) => setRevNextDate(e.target.value)} required />
+              </label>
+              <label>
+                <div className="muted" style={{ fontSize: '0.8rem', marginBottom: 4 }}>Payer (optional)</div>
+                <input className="input mono" value={revPayer} onChange={(e) => setRevPayer(e.target.value)} placeholder="Address or label" />
+              </label>
+            </div>
+            <div className="row">
+              <button className="btn primary sm" type="submit">Save revenue</button>
+              <button className="btn sm" type="button" onClick={() => setShowAddRev(false)}>Cancel</button>
+            </div>
+          </form>
+        )}
+
+        {suggestedRevs.length > 0 && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <div className="muted" style={{ fontSize: '0.82rem' }}>Suggested inflows</div>
+            {suggestedRevs.map((r) => (
+              <div key={r.id} className="card between" style={{ background: '#0b1324', padding: 12 }}>
+                <div>
+                  <strong>{r.name}</strong>{' '}
+                  <span className="chip info">{r.frequency}</span>
+                  <div className="muted mono" style={{ fontSize: '0.82rem', marginTop: 4 }}>
+                    Suggested: ${r.monthlyAmountUsd.toLocaleString()}/mo (0.7× of ${r.trailing90dMonthlyAvgUsd?.toLocaleString() ?? '—'}/mo)
+                  </div>
+                </div>
+                <div className="row">
+                  <button className="btn primary sm" onClick={() => void onConfirmRevenue(r.id)}>
+                    <Check size={14} /> Looks right
+                  </button>
+                  <button className="btn sm" onClick={() => void onIgnoreRevenue(r.id)}>
+                    <X size={14} /> Not revenue
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {confirmedRevs.length === 0 ? (
+          <div className="muted" style={{ fontSize: '0.86rem' }}>
+            No confirmed revenue streams. Stable and Market runway assume zero incoming revenue until confirmed.
+          </div>
+        ) : (
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Stream</th>
+                  <th>Monthly (USD)</th>
+                  <th>Frequency</th>
+                  <th>Status</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                {confirmedRevs.map((r) => (
+                  <tr key={r.id}>
+                    <td><strong>{r.name}</strong></td>
+                    <td className="mono">${r.monthlyAmountUsd.toLocaleString()}</td>
+                    <td>{r.frequency}</td>
+                    <td>
+                      <button
+                        className={`chip ${r.active ? 'healthy' : 'info'}`}
+                        onClick={() => void onToggleRevenueActive(r.id, !r.active)}
+                        style={{ cursor: 'pointer' }}
+                      >
+                        {r.active ? 'Active' : 'Paused'}
+                      </button>
+                    </td>
+                    <td style={{ textAlign: 'right' }}>
+                      <button className="btn danger sm" onClick={() => void onDeleteRevenue(r.id)}>
+                        <Trash2 size={14} />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
