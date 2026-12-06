@@ -1,3 +1,6 @@
+'use client';
+
+import { useEffect } from 'react';
 import { X } from 'lucide-react';
 import type { WhyExplanation } from '../lib/types.ts';
 
@@ -8,6 +11,15 @@ export function WhyDrawer({
   explanation: WhyExplanation | null;
   onClose: () => void;
 }) {
+  useEffect(() => {
+    if (!explanation) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [explanation, onClose]);
+
   if (!explanation) return null;
 
   return (
@@ -25,7 +37,7 @@ export function WhyDrawer({
           </button>
         </div>
 
-        <div className="card" style={{ background: '#0b1324' }}>
+        <div className="card-surface">
           <div className="muted" style={{ fontSize: '0.8rem' }}>
             Current value
           </div>
@@ -38,7 +50,7 @@ export function WhyDrawer({
           <div className="muted" style={{ fontSize: '0.8rem', marginBottom: 6 }}>
             Formula
           </div>
-          <div className="card mono" style={{ padding: 12, background: '#0b1324' }}>
+          <div className="card-surface mono" style={{ padding: 12 }}>
             {explanation.formula}
           </div>
         </div>
