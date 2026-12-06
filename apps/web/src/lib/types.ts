@@ -8,7 +8,7 @@ import type {
 } from '@runway/engine';
 
 export type SessionMode = 'owner' | 'watch' | 'sample';
-export type ViewTab = 'connect' | 'overview' | 'obligations' | 'stress' | 'guard';
+export type ViewTab = 'landing' | 'connect' | 'overview' | 'obligations' | 'stress' | 'guard';
 
 export interface AuthSession {
   mode: SessionMode;
