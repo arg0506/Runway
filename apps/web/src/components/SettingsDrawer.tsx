@@ -1,4 +1,6 @@
-import { useState } from 'react';
+'use client';
+
+import { useEffect, useState } from 'react';
 import { Bell, LogOut, Trash2, X } from 'lucide-react';
 import type { PolicyConfig } from '@runway/engine';
 import { runwayApi } from '../lib/api.ts';
@@ -31,6 +33,23 @@ export function SettingsDrawer({
   const [webhookMsg, setWebhookMsg] = useState<string | null>(null);
   const [pushStatus, setPushStatus] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    setDraft(policy);
+  }, [policy, open]);
+
+  useEffect(() => {
+    setWebhookInput(webhookUrl ?? '');
+  }, [webhookUrl, open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
 
   if (!open) return null;
 
