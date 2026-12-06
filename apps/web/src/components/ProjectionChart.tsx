@@ -1,3 +1,5 @@
+'use client';
+
 import { useState } from 'react';
 import type { CashflowDayPoint } from '@runway/engine';
 
@@ -20,7 +22,7 @@ export function ProjectionChart({
 
   const width = 760;
   const height = 270;
-  const padL = 64;
+  const padL = 72;
   const padR = 20;
   const padT = 20;
   const padB = 34;
@@ -43,21 +45,25 @@ export function ProjectionChart({
     .join(' ');
 
   const zeroY = yFor(0);
+  const stableAreaPath = `${stablePath} L ${xFor(visible[visible.length - 1]!.dayOffset).toFixed(1)} ${zeroY.toFixed(1)} L ${xFor(visible[0]!.dayOffset).toFixed(1)} ${zeroY.toFixed(1)} Z`;
+
   const activePoint =
     hoveredIdx !== null && visible[hoveredIdx]
       ? visible[hoveredIdx]!
       : visible[visible.length - 1]!;
 
+  const midVal = (maxVal + minVal) / 2;
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-      <div className="between" style={{ fontSize: '0.85rem' }}>
+      <div className="between" style={{ fontSize: '0.84rem' }}>
         <div className="row">
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-            <span style={{ width: 12, height: 3, background: '#14b8a6', display: 'inline-block' }} />
+            <span style={{ width: 12, height: 3, background: '#34d399', display: 'inline-block' }} />
             Stable balance
           </span>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-            <span style={{ width: 12, height: 3, background: '#38bdf8', display: 'inline-block' }} />
+            <span style={{ width: 12, height: 3, background: '#c2b8de', display: 'inline-block' }} />
             Market balance (incl. volatile)
           </span>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
@@ -74,9 +80,30 @@ export function ProjectionChart({
 
       <svg
         viewBox={`0 0 ${width} ${height}`}
-        style={{ width: '100%', height: 'auto', background: '#0b1324', borderRadius: 12, border: '1px solid #253657' }}
+        style={{
+          width: '100%',
+          height: 'auto',
+          background: '#07080c',
+          borderRadius: 14,
+          border: '1px solid rgba(255,255,255,0.085)',
+          touchAction: 'pan-y',
+        }}
         onMouseLeave={() => setHoveredIdx(null)}
       >
+        <defs>
+          <linearGradient id="stableFill" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#34d399" stopOpacity="0.26" />
+            <stop offset="100%" stopColor="#34d399" stopOpacity="0.02" />
+          </linearGradient>
+        </defs>
+
+        {/* Subtle horizontal reference grid */}
+        <line x1={padL} x2={width - padR} y1={padT} y2={padT} stroke="rgba(255,255,255,0.06)" strokeWidth="1" />
+        <line x1={padL} x2={width - padR} y1={yFor(midVal)} y2={yFor(midVal)} stroke="rgba(255,255,255,0.06)" strokeWidth="1" />
+        <text x={8} y={yFor(midVal) + 4} fill="#64748b" fontSize="11">
+          ${Math.round(midVal).toLocaleString()}
+        </text>
+
         {/* Zero line */}
         <line
           x1={padL}
@@ -99,9 +126,41 @@ export function ProjectionChart({
           </text>
         )}
 
-        {/* Paths */}
-        <path d={marketPath} fill="none" stroke="#38bdf8" strokeWidth="2.5" />
-        <path d={stablePath} fill="none" stroke="#14b8a6" strokeWidth="2.5" />
+        {/* Shaded area + paths */}
+        <path d={stableAreaPath} fill="url(#stableFill)" />
+        <path d={marketPath} fill="none" stroke="#c2b8de" strokeWidth="2.5" />
+        <path d={stablePath} fill="none" stroke="#34d399" strokeWidth="2.5" />
+
+        {/* Active hover/tap crosshair */}
+        {hoveredIdx !== null && (
+          <g>
+            <line
+              x1={xFor(activePoint.dayOffset)}
+              x2={xFor(activePoint.dayOffset)}
+              y1={padT}
+              y2={height - padB}
+              stroke="#64748b"
+              strokeDasharray="3 3"
+              strokeWidth="1"
+            />
+            <circle
+              cx={xFor(activePoint.dayOffset)}
+              cy={yFor(activePoint.marketBalanceUsd)}
+              r="4"
+              fill="#c2b8de"
+              stroke="#07080c"
+              strokeWidth="1.5"
+            />
+            <circle
+              cx={xFor(activePoint.dayOffset)}
+              cy={yFor(activePoint.stableBalanceUsd)}
+              r="4.5"
+              fill="#34d399"
+              stroke="#07080c"
+              strokeWidth="1.5"
+            />
+          </g>
+        )}
 
         {/* Underfunded markers */}
         {stableUnderfundedDay !== null && stableUnderfundedDay <= horizonDays && (
@@ -139,7 +198,7 @@ export function ProjectionChart({
           </text>
         ))}
 
-        {/* Interactive hover columns */}
+        {/* Interactive hover/tap columns */}
         {visible.map((p, idx) => (
           <rect
             key={p.dayOffset}
@@ -149,9 +208,24 @@ export function ProjectionChart({
             height={height - padT - padB}
             fill="transparent"
             onMouseEnter={() => setHoveredIdx(idx)}
+            onClick={() => setHoveredIdx(idx)}
           />
         ))}
       </svg>
+
+      {activePoint.events.length > 0 && (
+        <div className="row" style={{ fontSize: '0.8rem' }}>
+          <span className="muted">Day +{activePoint.dayOffset} events:</span>
+          {activePoint.events.map((ev, i) => (
+            <span
+              key={`${ev.id}-${i}`}
+              className={`chip ${ev.kind === 'OBLIGATION' ? 'watch' : 'healthy'}`}
+            >
+              {ev.kind === 'OBLIGATION' ? '−' : '+'}${ev.amountUsd.toLocaleString()} {ev.name}
+            </span>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
