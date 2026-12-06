@@ -32,8 +32,15 @@ function assertCleanDirectory(dir, label, allowHeaderName = false) {
   const files = walkFiles(dir);
   const violations = [];
   for (const file of files) {
-    // Do not scan markdown docs or this scanner script itself for pattern regexes
-    if (file.endsWith('.md') || file.endsWith('release-gate.mjs')) continue;
+    // Do not scan markdown docs, this scanner script, or gitignored local .env files
+    const base = path.basename(file);
+    if (
+      file.endsWith('.md') ||
+      file.endsWith('release-gate.mjs') ||
+      (label === 'repo-source' && (base === '.env' || (base.startsWith('.env.') && base !== '.env.example')))
+    ) {
+      continue;
+    }
     const content = fs.readFileSync(file, 'utf8');
     for (const pattern of FORBIDDEN_PATTERNS) {
       if (allowHeaderName && pattern.source === 'x-cg-pro-api-key') continue;
@@ -59,7 +66,7 @@ const distViolations = assertCleanDirectory(distDir, 'client-bundle', false);
 const srcViolations = assertCleanDirectory(ROOT, 'repo-source', true);
 
 // 3. Verify CoinGecko attribution & non-endorsement disclaimer exist in built JS bundle
-const distAssets = walkFiles(path.join(distDir, 'assets')).filter((f) => f.endsWith('.js'));
+const distAssets = walkFiles(distDir).filter((f) => f.endsWith('.js'));
 const bundleText = distAssets.map((f) => fs.readFileSync(f, 'utf8')).join('\n');
 const hasAttribution = bundleText.includes('Data by CoinGecko');
 const hasDisclaimer = bundleText.includes('computed by Runway Treasury');
