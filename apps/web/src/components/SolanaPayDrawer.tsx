@@ -1,4 +1,6 @@
-import { useState } from 'react';
+'use client';
+
+import { useEffect, useState } from 'react';
 import { Check, Copy, ExternalLink, QrCode, X } from 'lucide-react';
 import { USDC_MINT } from '@runway/engine';
 import type { AuthSession } from '../lib/types.ts';
@@ -20,6 +22,21 @@ export function SolanaPayDrawer({
   );
   const [memo, setMemo] = useState('Treasury payroll top-up');
   const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (open) {
+      setAmount(suggestedShortfallUsd > 0 ? String(Math.ceil(suggestedShortfallUsd)) : '1000');
+    }
+  }, [open, suggestedShortfallUsd]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
 
   if (!open) return null;
 
@@ -92,11 +109,11 @@ export function SolanaPayDrawer({
           <input className="input" value={memo} onChange={(e) => setMemo(e.target.value)} />
         </label>
 
-        <div className="card" style={{ background: '#0b1324' }}>
+        <div className="card-surface">
           <div className="muted" style={{ fontSize: '0.78rem', marginBottom: 6 }}>
             Solana Pay URI
           </div>
-          <div className="mono" style={{ wordBreak: 'break-all', fontSize: '0.82rem', color: '#7dd3fc' }}>
+          <div className="mono" style={{ wordBreak: 'break-all', fontSize: '0.82rem', color: '#22d3ee' }}>
             {solanaPayUri}
           </div>
         </div>
