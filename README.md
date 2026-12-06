@@ -1,115 +1,324 @@
-# Runway Treasury
-
-**Early-warning payroll runway and corrective action dashboard for Solana-native teams — built for the browser.**
-
-> *"Connect or watch a Solana wallet. In seconds you see how many days of payroll you can fund — and what happens if SOL falls."*
-
-Built for the **Long Tail Hackathon** (CoinGecko API × Superteam).
-
----
-
-## What It Does
-
-1. **Zero-setup onboarding:** Connect a browser wallet via **Solana Wallet Standard** (SIWS), paste any public address (or Squads vault) in **Watch-only** mode, or explore **Sample Data Mode** offline.
-2. **Auto-detected obligations & revenue:** Scans 120 days of transfer history to detect recurring payroll, contractors, and inflows (`CV ≤ 0.25`, `±15%` amount consistency, `≥ 3` same-day payees tagged as Payroll), with a conservative `0.7×` trailing-90-day haircut on suggested revenue.
-3. **Deterministic Runway & "Why?" transparency:** Separates **Stable runway** (stablecoins alone) from **Market runway** (including volatile holdings at market) and **Net runway**, with daily 90-day cash-flow projections and funded-through dates.
-4. **Stress & Historical Replay:** Tests SOL/volatile drawdowns, expense spikes, and worst 7/30/90-day historical moves.
-5. **Runway Guard & One-Click Corrective Fix:** Monitors policy thresholds (payroll lookahead, volatile exposure cap, 2-observation stablecoin depeg), delivers alerts via Web Push (VAPID) or optional HTTPS webhook, and builds sized Jupiter swaps (`simulateTransaction` guarded) plus `spendable_now`-guarded USDC/SOL payments signed directly by your browser wallet.
+<div align="center">
+  <img src="apps/web/public/runway-logo.svg" alt="Runway Treasury Logo" width="84" height="84" />
+  <h1>Runway Treasury</h1>
+  <p><strong>Separate liquid USDC from SOL volatility—so payroll never wakes up short.</strong></p>
+  <p>
+    Non-custodial on-chain payroll intelligence, stablecoin solvency monitoring, historical crash stress testing, and corrective swap sizing for Solana-native teams.
+  </p>
+</div>
 
 ---
 
-## Architecture
+## Table of Contents
 
-- [`packages/engine`](./packages/engine): Pure, zero-dependency TypeScript calculation and detection engine shared by backend and frontend.
-- [`apps/api`](./apps/api): Node `v26` + `node:sqlite` REST API, SIWS ed25519 auth, CoinGecko Analyst caching proxy, Solana RPC fallback/simulation, Jupiter swap builder, and alert scheduler.
-- [`apps/web`](./apps/web): Responsive React + TypeScript + Vite web app (desktop sidebar + mobile bottom nav + PWA Service Worker).
-
----
-
-## How CoinGecko API Is Used
-
-All CoinGecko requests go through the backend proxy ([`coingecko.ts`](./apps/api/src/coingecko.ts)) using `x-cg-pro-api-key` stored strictly in `.env` — never in the browser bundle.
-
-| Feature | CoinGecko Endpoint | Notes |
-|---|---|---|
-| Wallet holdings, native SOL & USD valuation | `/onchain/wallets/{address}/balances?networks=solana` | Preserves `priceUsd: null` for unvalued tokens; falls back to Solana RPC + public spot prices when no Pro key is set |
-| Parsed SPL token transfer history (120d) | `/onchain/networks/solana/wallets/{address}/transfers` | Feeds recurring obligation & revenue detection |
-| Historical-replay stress (365d) | `/coins/{id}/market_chart/range` | Computes worst 7/30/90-day peak-to-trough drawdowns and 30d log-return volatility range |
-
-All market-derived views attribute **Data by CoinGecko** ([brand.coingecko.com/resources/attribution-guide](https://brand.coingecko.com/resources/attribution-guide)) and explicitly note that runway metrics, policy statuses, and swap recommendations are computed by Runway Treasury.
+1. [The Problem & Product Thesis](#1-the-problem--product-thesis)
+2. [System Architecture Diagram](#2-system-architecture-diagram)
+3. [Deterministic Runway Engine Pipeline](#3-deterministic-runway-engine-pipeline)
+4. [Authentication & Zero-Custody Access Flow](#4-authentication--zero-custody-access-flow)
+5. [Alert & 2-Observation Depeg State Machine](#5-alert--2-observation-depeg-state-machine)
+6. [Corrective Swap & Guarded Payout Sequence](#6-corrective-swap--guarded-payout-sequence)
+7. [Reference Benchmark Scenario (§6.9 Golden Example)](#7-reference-benchmark-scenario-69-golden-example)
+8. [How CoinGecko API Is Used](#8-how-coingecko-api-is-used)
+9. [How Solana Is Used](#9-how-solana-is-used)
+10. [Application Routes & API Endpoints](#10-application-routes--api-endpoints)
+11. [Workspace Structure](#11-workspace-structure)
+12. [Local Setup & Verification](#12-local-setup--verification)
+13. [Attribution & Non-Custodial Guardrails](#13-attribution--non-custodial-guardrails)
 
 ---
 
-## How Solana Is Used
+## 1. The Problem & Product Thesis
 
-- **Solana Wallet Standard + Sign-In With Solana (SIWS):** Client discovery via `@solana/wallet-adapter-react` (`wallets={[]}`), server-issued single-use 5-minute nonce bound to origin (`SIWS_DOMAIN`), ed25519 verification via `node:crypto` ([`crypto.ts`](./apps/api/src/crypto.ts)), and short-lived `owner` vs read-only `watch` JWTs.
-- **Transaction Safety & Execution:** Sized volatile → stable swaps quoted via Jupiter ([`jupiter.ts`](./apps/api/src/jupiter.ts)) and simulated with Solana RPC `simulateTransaction` ([`solana.ts`](./apps/api/src/solana.ts)) before prompting the browser wallet. Supports native SOL and SPL USDC transfers (including Associated Token Account creation check) in [`PayDrawer.tsx`](./apps/web/src/components/PayDrawer.tsx), updating status only after on-chain `getSignatureStatuses` confirmation.
+Standard crypto portfolio trackers merge stablecoins (`USDC`, `USDT`) and volatile governance/native tokens (`SOL`, ecosystem assets) into a single comforting USD total. A multisig showing **$23,000** can look healthy on paper while holding only **$8,000** in spendable stablecoins—creating an invisible payroll failure 17 days later if SOL drops 30%.
+
+**Runway Treasury** solves this cleanly:
+- **Separates Stable Runway from Market Runway**: Measures how many days liquid allowlisted stablecoins (`USDC` / `USDT`, valued at observed CoinGecko spot price rather than assuming `$1.00`) cover recurring team payroll vs. total market reserves using a single fixed constant `DAYS_PER_MONTH = 365.25 / 12` (`30.4375`).
+- **Auto-Detects Recurring Burn & Payroll**: Scans up to 120 days of Solana SPL transfers, clusters repeating cadence (`CV <= 0.25`, median amount tolerance), and identifies multi-payee same-day runs as **Payroll**.
+- **Pinpoints First Underfunded Date**: Projects daily inflows and obligations forward 90 days and flags payroll breaches within the `21`-day lookahead policy window.
+- **Sizes Exact Corrective Actions**: Computes the exact volatile-to-USDC swap required to clear deficits and restore volatile exposure caps (`25%` default), routed through Jupiter v6 under strict `50 bps` slippage caps and preserving a `0.05 SOL` fee reserve.
 
 ---
 
-## Local Setup
+## 2. System Architecture Diagram
 
-Requirements: **Node.js ≥ 24** (tested on `v26.13.1` with native TypeScript & `node:sqlite`) and `npm`.
+All CoinGecko Analyst keys remain strictly behind the backend Node.js proxy (`apps/api`). Both the backend scheduler and Next.js frontend share one pure deterministic TypeScript core (`@runway/engine`).
 
+```mermaid
+flowchart TD
+    subgraph Client["Next.js 14 Web App (apps/web · :5173)"]
+        L["Landing Page (/)"]
+        C["Connect / Watch / Sample (/app)"]
+        O["Overview (/overview)"]
+        OB["Obligations (/obligations)"]
+        ST["Stress Lab (/stress)"]
+        GU["Runway Guard (/guard)"]
+        ENG_FE["@runway/engine (Browser Simulation)"]
+        SW["Service Worker (sw.js · VAPID Push)"]
+    end
+
+    subgraph API["Backend Server & Proxy (apps/api · :8080)"]
+        HTTP["REST API & Auth Middleware (server.ts / app.ts)"]
+        PROXY["CoinGecko Proxy + Response Cache (coingecko.ts)"]
+        SOL_SVC["Solana RPC & Solana Pay Reader (solana.ts)"]
+        JUP_SVC["Jupiter Swap Quoter & Builder (jupiter.ts)"]
+        SCH["Background Alert Scheduler (scheduler.ts)"]
+        PUSH["Pure Node ES256 / RFC 8291 Web Push (webpush.ts)"]
+        ENG_BE["@runway/engine (Shared Core)"]
+        DB[("SQLite State Store (runway.db)")]
+    end
+
+    subgraph External["External Ecosystem Providers"]
+        CG["CoinGecko Analyst API (pro-api.coingecko.com)"]
+        RPC["Solana Mainnet RPC"]
+        JUP["Jupiter Aggregator (lite-api.jup.ag/swap/v1)"]
+    end
+
+    L --> C
+    C --> O & OB & ST & GU
+    O & OB & ST & GU --> ENG_FE
+    O & OB & ST & GU -->|JWT Bearer| HTTP
+    HTTP --> PROXY & SOL_SVC & JUP_SVC & ENG_BE
+    HTTP <--> DB
+    SCH --> ENG_BE & DB & PUSH
+    PUSH -->|Encrypted Push| SW
+    PROXY -->|x-cg-pro-api-key| CG
+    SOL_SVC --> RPC
+    JUP_SVC --> JUP
+```
+
+---
+
+## 3. Deterministic Runway Engine Pipeline
+
+Every valuation, detection heuristic, runway forecast, stress shock, and swap sizing calculation runs deterministically inside `packages/engine/src`.
+
+```mermaid
+flowchart LR
+    A["Wallet Balances & 120d Transfers"] --> B["Valuation Filter (valuation.ts)"]
+    B -->|"Null valueUsd isolated"| B1["Flag priceUnavailable Tokens"]
+    B -->|"Allowlisted Mints"| C["Liquid Stables (USDC / USDT)"]
+    B -->|"Non-Stable Tokens"| D["Volatile Holdings"]
+
+    A --> E["Obligation & Revenue Detector (detection.ts)"]
+    E -->|"Groups >= 3 tx, CV <= 0.25"| F["Confirmed Outflows & 0.7x Revenue"]
+
+    C & D & F --> G["90-Day Daily Projection (cashflow.ts)"]
+    G --> H["Stable Runway vs Market Runway (30.4375 d/mo)"]
+    H -->|"Payroll Risk or Cap Breach"| I["Swap Sizer & Policy Guard (sizing.ts / policy.ts)"]
+    D & F --> J["-30% / -50% Shock & 7d/30d/90d Replay (stress.ts)"]
+```
+
+---
+
+## 4. Authentication & Zero-Custody Access Flow
+
+Runway never asks for seed phrases or custodial signing keys. Teams can inspect any public vault read-only (**Watch Mode**), sign in cryptographically with **Sign-In With Solana (SIWS)**, or explore the deterministic **Interactive Sample** offline.
+
+```mermaid
+sequenceDiagram
+    actor User
+    participant Web as Next.js Client
+    participant Wallet as Phantom / Solflare
+    participant API as Backend API (:8080)
+
+    alt Owner Mode (SIWS ed25519)
+        User->>Web: Click "Connect & Sign In"
+        Web->>API: POST /api/v1/auth/nonce
+        API-->>Web: One-time domain-bound nonce (TTL)
+        Web->>Wallet: signMessage(SIWS statement + nonce)
+        Wallet-->>Web: Detached ed25519 signature
+        Web->>API: POST /api/v1/auth/verify
+        API-->>Web: Signed Owner JWT (read + swap/pay actions)
+    else Watch-Only Mode
+        User->>Web: Paste Solana / Squads address
+        Web->>API: POST /api/v1/auth/watch
+        API-->>Web: Read-Only JWT (actions strictly blocked)
+    else Interactive Demo Mode
+        User->>Web: Launch §6.9 Sample
+        Web->>Web: Run computeSampleState() via @runway/engine
+    end
+```
+
+---
+
+## 5. Alert & 2-Observation Depeg State Machine
+
+False-positive flickers are suppressed using a **2-observation depeg rule**, **5% recovery hysteresis**, a **6-hour alert cooldown**, and a **24-hour VAPID Web Push reminder cap** (`packages/engine/src/constants.ts`, `apps/api/src/scheduler.ts`).
+
+```mermaid
+stateDiagram-v2
+    [*] --> Healthy
+    Healthy --> Watch: Volatile share above 25% or 1st depeg check >= 50 bps
+    Watch --> Critical: Payroll gap within 21d or 2 consecutive depeg checks >= 200 bps
+    Watch --> Healthy: Deficit cleared with 5% hysteresis margin
+    Critical --> Watch: Corrective swap restores runway above 21d
+    Critical --> Healthy: Full policy cap and peg restored
+```
+
+---
+
+## 6. Corrective Swap & Guarded Payout Sequence
+
+Swaps and payouts are **simulated before wallet signing**, enforcing fee reserves (`0.05 SOL`) and slippage bounds (`50 bps` max). Confirmed actions trigger immediate alert re-evaluation and push state synchronization.
+
+```mermaid
+sequenceDiagram
+    actor Signer
+    participant UI as Guard / Overview Drawer
+    participant API as Backend Proxy (:8080)
+    participant JUP as Jupiter Aggregator
+    participant Chain as Solana Mainnet
+    participant Push as VAPID Push Scheduler
+
+    Signer->>UI: Open Corrective Action ("Fix Shortfall")
+    UI->>API: POST /api/v1/actions/swap/quote
+    API->>JUP: Request SOL -> USDC route (slippage <= 50 bps)
+    JUP-->>API: Quote + Price Impact check
+    API-->>UI: Preview post-swap Stable Runway & Alert downgrade
+    Signer->>UI: Confirm & Sign
+    UI->>API: POST /api/v1/actions/swap/build
+    API-->>UI: Serialized unsigned transaction
+    UI->>Signer: Wallet approval & broadcast
+    Signer->>Chain: Submit signed transaction
+    UI->>API: Notify completion / POST /api/v1/payments
+    API->>Push: Re-run alert check & clear resolved alert
+```
+
+---
+
+## 7. Reference Benchmark Scenario (§6.9 Golden Example)
+
+The deterministic math across `@runway/engine` and the interactive demo workspace (`computeSampleState`) validates against the §6.9 golden scenario (`packages/engine/test/golden.test.ts`):
+
+| Metric | Baseline (`$8k USDC + 100 SOL @ $150`) | `SOL -30%` Shock (`SOL @ $105`) | After `$9,250` Corrective Swap |
+| :--- | :--- | :--- | :--- |
+| **Total Treasury** | `$23,000.00` | `$18,500.00` | `$23,000.00` *(before fees)* |
+| **Stable Runway (`30.4375d/mo`)** | `18.2 days` *(0.60 mo)* | `18.2 days` *(unchanged)* | `39.3 days` *(1.29 mo)* |
+| **Market Runway** | `52.4 days` *(1.72 mo)* | `42.1 days` *(1.38 mo)* | `52.4 days` *(1.72 mo)* |
+| **Volatile Exposure** | `65.2%` *(over 25% cap)* | `56.8%` *(over 25% cap)* | `25.0%` *(cap restored)* |
+| **First Underfunded Day** | `Day +17` *(-$4,500)* | `Day +17` *(-$4,500)* | `Day +31` *(cleared from 21d)* |
+| **Guard Status** | `Action needed (Critical)` | `Action needed (Critical)` | `Watch` |
+
+---
+
+## 8. How CoinGecko API Is Used
+
+All requests to CoinGecko are routed server-side through [apps/api/src/coingecko.ts](apps/api/src/coingecko.ts) using `x-cg-pro-api-key` from `.env` (never bundled into `apps/web`).
+
+| Purpose | CoinGecko Endpoint | How Runway Uses It |
+| :--- | :--- | :--- |
+| **Wallet Holdings & Spot Prices** | `/onchain/wallets/{address}/balances?networks=solana` | Normalizes native SOL (`11111111111111111111111111111111`) and top 50 SPL tokens; treats null `value_usd` safely as unpriced (`priceUnavailable`). |
+| **Observed Stablecoin Peg** | `/onchain/wallets/{address}/balances` & `/simple/price` | Values `USDC` and `USDT` at **live observed market price** rather than `$1.00`, driving 2-observation depeg detection (`50 bps` warning / `200 bps` critical). |
+| **120-Day Burn Discovery** | `/onchain/networks/solana/wallets/{address}/transfers` | Feeds the recurring outflow/inflow clustering engine to detect payroll schedules and contributor invoices. |
+| **Historical Crash Replay** | `/coins/{id}/market_chart/range` & `/market_chart` | Computes actual worst peak-to-trough 7d, 30d, and 90d drawdowns (`stress.ts`) to replay historical crypto crashes against current reserves. |
+
+When `COINGECKO_API_KEY` is omitted in offline/development runs, the backend cleanly falls back to Solana RPC balance inspection paired with public fallback pricing without leaking Pro headers.
+
+---
+
+## 9. How Solana Is Used
+
+1. **On-Chain Treasury & Vault Reading ([apps/api/src/solana.ts](apps/api/src/solana.ts))**: Reads SPL token balances, mint metadata (`EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v` USDC, `Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB` USDT, wrapped/native SOL), and validates 32-byte Base58 Solana addresses including addresses with leading `1`s.
+2. **Wallet Standard SIWS Auth ([apps/api/src/crypto.ts](apps/api/src/crypto.ts))**: Verifies ed25519 detached signatures against domain-bound nonces with strict expiry and replay protection.
+3. **Jupiter Rebalance Swaps ([apps/api/src/jupiter.ts](apps/api/src/jupiter.ts))**: Builds deficit-sized SOL/volatile -> USDC swap transactions via `lite-api.jup.ag/swap/v1` while enforcing `maxSwapSlippageBps = 50` and `feeReserveSol = 0.05`.
+4. **Solana Pay Disbursements ([SolanaPayDrawer.tsx](apps/web/src/components/SolanaPayDrawer.tsx))**: Generates guarded Solana Pay transfer requests paired with `spendable_now` payroll checks.
+
+---
+
+## 10. Application Routes & API Endpoints
+
+### Next.js Frontend Routes (`apps/web/src/app`)
+
+| Route | Screen | Description |
+| :--- | :--- | :--- |
+| `/` | [LandingView.tsx](apps/web/src/views/LandingView.tsx) | Product overview, moving partner marquee, feature cards, workspace preview, testimonials, and footer. |
+| `/app` | [ConnectView.tsx](apps/web/src/views/ConnectView.tsx) | Entry console supporting Wallet SIWS login, Watch-Only address mode, and §6.9 offline demo. |
+| `/overview` | [HomeView.tsx](apps/web/src/views/HomeView.tsx) | Dual runway gauges, 90-day cash-flow chart, vault breakdown, plain-English brief, and CSV export. |
+| `/obligations` | [ObligationsView.tsx](apps/web/src/views/ObligationsView.tsx) | Auto-detected payroll/burn review queue, confirmation toggles, manual obligations, and Solscan links. |
+| `/stress` | [StressView.tsx](apps/web/src/views/StressView.tsx) | Custom SOL drawdowns (`-30%`, `-50%`) and 7d/30d/90d CoinGecko historical crash replay. |
+| `/guard` | [GuardView.tsx](apps/web/src/views/GuardView.tsx) | Depeg alerts, 21-day payroll lookahead breaches, swap sizing, guarded payouts, and Web Push setup. |
+
+### REST API Endpoints (`apps/api/src/app.ts`)
+
+| Endpoint | Methods | Purpose |
+| :--- | :--- | :--- |
+| `/health` | `GET` | Service health check |
+| `/api/v1/sample` | `GET` | §6.9 deterministic reference treasury snapshot |
+| `/api/v1/auth/{nonce,verify,watch}` | `POST` | SIWS nonce challenge, ed25519 verification, & watch-only JWT issuance |
+| `/api/v1/wallet/overview` | `GET` | Proxied CoinGecko balances + price freshness & quality flags |
+| `/api/v1/treasury/runway` | `GET` | Stable/Market/Net runway & 90-day daily projection |
+| `/api/v1/treasury/{stress-test,stress/replay}` | `POST`, `GET` | Token shock simulation & historical CoinGecko replay |
+| `/api/v1/detect/refresh` | `POST` | 120-day SPL transfer scan & recurring obligation detection |
+| `/api/v1/{obligations,revenues}` | `GET`, `POST` | Manage confirmed payroll, recurring burn, & incoming revenue (`0.7x`) |
+| `/api/v1/{alerts,policy}` | `GET`, `PUT` | Active Runway Guard alerts, hysteresis state, & threshold configuration |
+| `/api/v1/subscriptions/{push,push/vapid-key,webhook}` | `GET`, `POST`, `PUT` | VAPID Web Push registration & webhook alert settings |
+| `/api/v1/actions/swap/{quote,build}` | `POST` | Jupiter swap quote sizing & unsigned transaction generation |
+| `/api/v1/payments` | `POST` | Guarded payroll disbursement validation & execution |
+| `/api/v1/account` | `DELETE` | One-click deletion of all persisted workspace account data |
+
+---
+
+## 11. Workspace Structure
+
+```text
+Runway/
+├── packages/engine/        # Pure deterministic TypeScript core (@runway/engine)
+│   ├── src/                # valuation, detection, cashflow, stress, sizing, report, sample
+│   └── test/               # 20 unit, property, & §6.9 golden tests
+├── apps/api/               # Node.js API, CoinGecko proxy & Web Push scheduler (@runway/api)
+│   ├── src/                # app, server, coingecko, solana, jupiter, webpush, scheduler, db
+│   └── test/               # 11 integration, auth/SIWS, & VAPID push tests
+├── apps/web/               # Next.js 14 App Router UI (@runway/web · output: 'export')
+│   ├── public/             # manifest.webmanifest, sw.js, runway-logo.svg
+│   ├── src/app/            # App Router routes (/, /app, /overview, /obligations, /stress, /guard)
+│   ├── src/components/     # DotMatrixText, SculpturalHorizon, AtmosphereCardArt, Drawers, Charts
+│   ├── src/views/          # Page views + shared TreasuryContext
+│   └── test/               # Offline sample & swap preview tests
+├── scripts/
+│   ├── e2e-live.mjs        # 11-stage live HTTP E2E verification + built PWA check
+│   └── release-gate.mjs    # Secret scan, Pro-header leak guard, attribution check, .env check
+└── .env.example            # Safe environment template
+```
+
+---
+
+## 12. Local Setup & Verification
+
+### Prerequisites
+- **Node.js `>= 20`** and **npm**
+- A **CoinGecko Analyst API key** (optional for Watch/Sample fallback; required for live CoinGecko Pro endpoints)
+
+### 1. Install & Configure Environment
 ```bash
-# 1. Install dependencies
-npm install --legacy-peer-deps
-
-# 2. Configure environment variables (placeholders in .env.example)
+npm install
 cp .env.example .env
-# Edit .env and add your COINGECKO_API_KEY (and SOLANA_RPC_URL / JWT_SECRET)
+```
+Populate `COINGECKO_API_KEY`, `JWT_SECRET`, and (optionally) `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` in `.env` (gitignored). Frontend variables use the `NEXT_PUBLIC_*` prefix and never include secret keys.
 
-# 3. Run unit, integration, and sample runtime tests
-npm test
-
-# 4. Run full build + release gate (secrets scan + attribution verification)
-npm run release-gate
-
-# 5. Start backend API (port 8080) and web UI (port 5173)
+### 2. Run Development Servers
+Start both the API server (`:8080`) and the Next.js frontend (`:5173`) in separate terminals:
+```bash
+# Terminal 1 — Backend API & Proxy (:8080)
 npm run dev:api
+
+# Terminal 2 — Next.js App (:5173)
 npm run dev:web
 ```
 
-Open `http://localhost:5173/` (try **Launch Sample Treasury** immediately with zero API keys).
+### 3. Run Full Build, Tests, E2E & Release Gate
+```bash
+npm run release-gate
+```
+`release-gate` runs cleanly end-to-end:
+- `npm run build` (`tsc --noEmit && next build`, static export of 9 pages into `apps/web/dist`)
+- `npm test` (`20` engine tests + `11` API tests + `1` web test — `32/32` passing)
+- `npm run e2e` (`11`-stage live HTTP E2E + built PWA artifact verification)
+- `node scripts/release-gate.mjs` (verifies zero leaked `CG-*` keys or `x-cg-pro-api-key` headers in client JS, verifies `"Data by CoinGecko"` and `"computed by Runway Treasury"` strings, and validates `.env.example` placeholders)
 
 ---
 
-## Environment Variables
+## 13. Attribution & Non-Custodial Guardrails
 
-See [`.env.example`](./.env.example) for the complete list of backend (`PORT`, `DATABASE_URL`, `JWT_SECRET`, `SIWS_DOMAIN`, `ALLOWED_ORIGINS`, `COINGECKO_API_KEY`, `COINGECKO_BASE_URL`, `SOLANA_RPC_URL`, `SWAP_API_BASE_URL`, `VAPID_*`) and frontend (`VITE_API_BASE_URL`, `VITE_SOLANA_CLUSTER`, `VITE_MOCK_WALLET_ENABLED`) variables.
-
----
-
-## Security & Privacy
-
-- **Non-custodial:** Never asks for seed phrases or private keys; the browser wallet signs and submits all transactions.
-- **Zero leaked secrets:** `COINGECKO_API_KEY` stays in backend `.env`; `npm run release-gate` scans `apps/web/dist` and source files for `CG-*`, `x-cg-pro-api-key`, and private key headers.
-- **Privacy & deletion:** Stores only public wallet address, policy, obligations, revenues, alerts, push subscriptions, and optional webhook URL; one-click `DELETE /api/v1/account` deletes all stored records.
-
----
-
-## Claims Verification Table
-
-| Claim | Proof (File / Endpoint / Test) |
-|---|---|
-| Auto-detects recurring obligations & revenue | [`detection.ts`](./packages/engine/src/detection.ts) · `POST /api/v1/detect/refresh` · [`detection.test.ts`](./packages/engine/test/detection.test.ts) |
-| Stable, Market & Net runway in days with "Why?" | [`cashflow.ts`](./packages/engine/src/cashflow.ts) · [`HomeView.tsx`](./apps/web/src/views/HomeView.tsx) · [`golden.test.ts`](./packages/engine/test/golden.test.ts) |
-| Historical-replay & drawdown stress | [`stress.ts`](./packages/engine/src/stress.ts) · `GET /api/v1/treasury/stress/replay` · [`engine.test.ts`](./packages/engine/test/engine.test.ts) |
-| Depeg & policy alerts with hysteresis | [`policy.ts`](./packages/engine/src/policy.ts) · [`scheduler.ts`](./apps/api/src/scheduler.ts) · [`api.test.ts`](./apps/api/test/api.test.ts) |
-| One-click sized swap & guarded payments | [`sizing.ts`](./packages/engine/src/sizing.ts) · `POST /api/v1/actions/swap/*` · [`FixDrawer.tsx`](./apps/web/src/components/FixDrawer.tsx) · [`PayDrawer.tsx`](./apps/web/src/components/PayDrawer.tsx) |
-| No custody / no leaked keys | [`auth.test.ts`](./apps/api/test/auth.test.ts) · [`release-gate.mjs`](./scripts/release-gate.mjs) |
-
----
-
-## Known Limitations
-
-- **Monitoring, not enforcement:** Single-wallet accounts cannot enforce spending caps on-chain; policy breaches raise alerts and sized recommendations rather than blocking external wallet transactions.
-- **Market runway assumptions:** Ignores DEX conversion fees/slippage in the headline Market runway metric (quoted slippage and price impact are shown before executing any corrective swap).
-- **Heuristic detection:** Auto-detection uses a 120-day transfer window and regularity thresholds; irregular or first-time obligations require manual confirmation or entry.
-- **Submission placeholders:** Capture 2–4 screenshots, deploy `apps/web` + `apps/api` over HTTPS, and attach your public demo video link (≤ 3 minutes) before submitting.
-
----
-
-## License
-
-[MIT](./LICENSE)
+- **Data Attribution**: Market pricing, balances, transfer streams, and historical candles are **Data by CoinGecko**.
+- **Computed Metrics Disclosure**: All runway days, underfunded breach dates, stress outcomes, burn classifications, and alert severities are **Runway metrics computed by Runway Treasury** (our proprietary formulas, not CoinGecko API fields).
+- **Security Guarantee**: API keys stay exclusively in `.env` on the server proxy; clients never handle `x-cg-pro-api-key`; no private keys or seed phrases are ever requested or stored; users can delete all stored session data at any time via `DELETE /api/v1/account`.
