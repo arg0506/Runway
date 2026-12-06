@@ -1,4 +1,5 @@
 node_modules/
+.next/
 dist/
 build/
 .env
@@ -11,3 +12,4 @@ build/
 *.log
 .DS_Store
 coverage/
+*.tsbuildinfo
