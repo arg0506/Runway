@@ -1,7 +1,38 @@
+'use client';
+
 import { useState } from 'react';
-import { Check, Plus, RefreshCw, Trash2, TrendingUp, X } from 'lucide-react';
+import { Check, ExternalLink, Pencil, Plus, RefreshCw, Trash2, TrendingUp, X } from 'lucide-react';
 import type { Frequency, Obligation, ObligationCategory, RevenueStream } from '@runway/engine';
+import { DotMatrixText } from '../components/DotMatrixText.tsx';
 import type { AuthSession } from '../lib/types.ts';
+
+function EvidenceLinks({ signatures }: { signatures?: string[] | undefined }) {
+  if (!signatures || signatures.length === 0) return <span>0 txs</span>;
+  const preview = signatures.slice(0, 3);
+  return (
+    <span className="row" style={{ gap: 6, display: 'inline-flex', flexWrap: 'wrap' }}>
+      <span>{signatures.length} txs:</span>
+      {preview.map((sig) =>
+        sig.startsWith('sample-') ? (
+          <span key={sig} className="chip info" style={{ padding: '1px 6px', fontSize: '0.72rem' }}>
+            {sig}
+          </span>
+        ) : (
+          <a
+            key={sig}
+            href={`https://solscan.io/tx/${encodeURIComponent(sig)}`}
+            target="_blank"
+            rel="noreferrer"
+            className="chip info"
+            style={{ padding: '1px 6px', fontSize: '0.72rem', textDecoration: 'none' }}
+          >
+            {sig.slice(0, 6)}… <ExternalLink size={10} />
+          </a>
+        ),
+      )}
+    </span>
+  );
+}
 
 export function ObligationsView({
   session,
@@ -10,6 +41,7 @@ export function ObligationsView({
   onDetectRefresh,
   onConfirm,
   onIgnore,
+  onEdit,
   onToggleActive,
   onDelete,
   onAddManual,
@@ -25,6 +57,16 @@ export function ObligationsView({
   onDetectRefresh: () => Promise<void>;
   onConfirm: (id: string) => Promise<void>;
   onIgnore: (id: string) => Promise<void>;
+  onEdit: (
+    id: string,
+    patch: {
+      name: string;
+      category: ObligationCategory;
+      amountUsd: number;
+      frequency: Frequency;
+      nextDueDate: string;
+    },
+  ) => Promise<void>;
   onToggleActive: (id: string, active: boolean) => Promise<void>;
   onDelete: (id: string) => Promise<void>;
   onAddManual: (payload: {
@@ -52,6 +94,13 @@ export function ObligationsView({
   const [refreshing, setRefreshing] = useState(false);
   const [showAdd, setShowAdd] = useState(false);
   const [showAddRev, setShowAddRev] = useState(false);
+  const [showLowConfidence, setShowLowConfidence] = useState(false);
+  const [editingObl, setEditingObl] = useState<Obligation | null>(null);
+  const [editName, setEditName] = useState('');
+  const [editCategory, setEditCategory] = useState<ObligationCategory>('PAYROLL');
+  const [editAmount, setEditAmount] = useState('');
+  const [editFrequency, setEditFrequency] = useState<Frequency>('MONTHLY');
+  const [editNextDueDate, setEditNextDueDate] = useState('');
 
   const [name, setName] = useState('');
   const [category, setCategory] = useState<ObligationCategory>('PAYROLL');
@@ -67,9 +116,36 @@ export function ObligationsView({
   const [revNextDate, setRevNextDate] = useState(new Date().toISOString().slice(0, 10));
 
   const suggested = obligations.filter((o) => o.status === 'SUGGESTED');
+  const primarySuggested = suggested.filter((o) => o.confidence !== 'LOW');
+  const lowConfidenceSuggested = suggested.filter((o) => o.confidence === 'LOW');
+  const visibleSuggested = showLowConfidence ? suggested : primarySuggested;
   const confirmed = obligations.filter((o) => o.status === 'CONFIRMED');
   const suggestedRevs = revenues.filter((r) => r.status === 'SUGGESTED');
   const confirmedRevs = revenues.filter((r) => r.status === 'CONFIRMED');
+
+  const startEditing = (o: Obligation) => {
+    setEditingObl(o);
+    setEditName(o.name);
+    setEditCategory(o.category);
+    setEditAmount(String(o.amountUsd));
+    setEditFrequency(o.frequency);
+    setEditNextDueDate(o.nextDueDate);
+  };
+
+  const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingObl) return;
+    const amountUsd = Number(editAmount);
+    if (!editName.trim() || !Number.isFinite(amountUsd) || amountUsd <= 0) return;
+    await onEdit(editingObl.id, {
+      name: editName.trim(),
+      category: editCategory,
+      amountUsd,
+      frequency: editFrequency,
+      nextDueDate: editNextDueDate,
+    });
+    setEditingObl(null);
+  };
 
   const handleRefresh = async () => {
     setRefreshing(true);
@@ -121,8 +197,9 @@ export function ObligationsView({
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
       <div className="between">
         <div>
-          <h2 style={{ margin: 0 }}>Obligations, Payroll & Revenue</h2>
-          <div className="muted" style={{ fontSize: '0.88rem', marginTop: 4 }}>
+          <div className="eyebrow" style={{ marginBottom: 8 }}>Ledger &amp; Auto-Detection</div>
+          <DotMatrixText lines={['Obligations & Revenue']} as="h2" size="page" align="left" />
+          <div className="muted" style={{ fontSize: '0.86rem', marginTop: 8 }}>
             Only <strong>Confirmed</strong> items affect burn and Net runway. Suggested items show their on-chain evidence.
           </div>
         </div>
@@ -186,17 +263,70 @@ export function ObligationsView({
         </form>
       )}
 
+      {editingObl && (
+        <form onSubmit={handleSaveEdit} className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12, borderColor: 'rgba(20,184,166,0.5)' }}>
+          <h3 style={{ margin: 0 }}>Edit obligation: {editingObl.name}</h3>
+          <div className="grid-3">
+            <label>
+              <div className="muted" style={{ fontSize: '0.8rem', marginBottom: 4 }}>Name</div>
+              <input className="input" value={editName} onChange={(e) => setEditName(e.target.value)} required />
+            </label>
+            <label>
+              <div className="muted" style={{ fontSize: '0.8rem', marginBottom: 4 }}>Category</div>
+              <select className="select" value={editCategory} onChange={(e) => setEditCategory(e.target.value as ObligationCategory)}>
+                <option value="PAYROLL">Payroll</option>
+                <option value="CONTRACTOR">Contractor</option>
+                <option value="INFRA">Infrastructure</option>
+                <option value="OPERATIONS">Operations</option>
+                <option value="OTHER">Other</option>
+              </select>
+            </label>
+            <label>
+              <div className="muted" style={{ fontSize: '0.8rem', marginBottom: 4 }}>Amount (USD)</div>
+              <input className="input mono" type="number" step="any" min="1" value={editAmount} onChange={(e) => setEditAmount(e.target.value)} required />
+            </label>
+            <label>
+              <div className="muted" style={{ fontSize: '0.8rem', marginBottom: 4 }}>Frequency</div>
+              <select className="select" value={editFrequency} onChange={(e) => setEditFrequency(e.target.value as Frequency)}>
+                <option value="WEEKLY">Weekly</option>
+                <option value="BIWEEKLY">Biweekly</option>
+                <option value="MONTHLY">Monthly</option>
+                <option value="QUARTERLY">Quarterly</option>
+                <option value="ONE_TIME">One-time</option>
+              </select>
+            </label>
+            <label>
+              <div className="muted" style={{ fontSize: '0.8rem', marginBottom: 4 }}>Next due date</div>
+              <input className="input" type="date" value={editNextDueDate} onChange={(e) => setEditNextDueDate(e.target.value)} required />
+            </label>
+          </div>
+          <div className="row">
+            <button className="btn primary sm" type="submit">Save changes</button>
+            <button className="btn sm" type="button" onClick={() => setEditingObl(null)}>Cancel</button>
+          </div>
+        </form>
+      )}
+
       {/* Suggested Obligations */}
       <div className="card">
-        <h3 style={{ margin: '0 0 12px' }}>Suggested Obligations ({suggested.length})</h3>
-        {suggested.length === 0 ? (
+        <div className="between" style={{ marginBottom: 12 }}>
+          <h3 style={{ margin: 0 }}>Suggested Obligations ({suggested.length})</h3>
+          {lowConfidenceSuggested.length > 0 && (
+            <button className="btn sm" onClick={() => setShowLowConfidence((v) => !v)}>
+              {showLowConfidence
+                ? 'Hide low-confidence'
+                : `Show more (${lowConfidenceSuggested.length} low-confidence)`}
+            </button>
+          )}
+        </div>
+        {visibleSuggested.length === 0 ? (
           <div className="muted" style={{ fontSize: '0.9rem' }}>
             No pending suggestions. {session.mode !== 'sample' && 'Click "Scan 120d History" or add items manually.'}
           </div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            {suggested.map((o) => (
-              <div key={o.id} className="card between" style={{ background: '#0b1324', padding: 14 }}>
+            {visibleSuggested.map((o) => (
+              <div key={o.id} className="card-surface between" style={{ padding: 14 }}>
                 <div>
                   <div className="row">
                     <strong>{o.name}</strong>
@@ -204,13 +334,16 @@ export function ObligationsView({
                     <span className="chip watch">{o.frequency}</span>
                   </div>
                   <div className="muted mono" style={{ fontSize: '0.84rem', marginTop: 4 }}>
-                    ${o.amountUsd.toLocaleString()} {o.asset} · Next due: {o.nextDueDate} · Evidence:{' '}
-                    {o.evidenceSignatures?.length ?? 0} txs
+                    ${o.amountUsd.toLocaleString()} {o.asset} · Next due: {o.nextDueDate} ·{' '}
+                    <EvidenceLinks signatures={o.evidenceSignatures} />
                   </div>
                 </div>
                 <div className="row">
                   <button className="btn primary sm" onClick={() => void onConfirm(o.id)}>
                     <Check size={14} /> Looks right
+                  </button>
+                  <button className="btn sm" onClick={() => startEditing(o)}>
+                    <Pencil size={14} /> Edit
                   </button>
                   <button className="btn sm" onClick={() => void onIgnore(o.id)}>
                     <X size={14} /> Not payroll
@@ -248,8 +381,13 @@ export function ObligationsView({
                   <tr key={o.id}>
                     <td>
                       <strong>{o.name}</strong>
-                      <div className="muted mono" style={{ fontSize: '0.78rem' }}>
-                        {o.origin} {o.evidenceSignatures?.length ? `· ${o.evidenceSignatures.length} sigs` : ''}
+                      <div className="muted mono" style={{ fontSize: '0.78rem', marginTop: 2 }}>
+                        {o.origin}{' '}
+                        {o.evidenceSignatures?.length ? (
+                          <>
+                            · <EvidenceLinks signatures={o.evidenceSignatures} />
+                          </>
+                        ) : null}
                       </div>
                     </td>
                     <td>{o.category}</td>
@@ -266,9 +404,14 @@ export function ObligationsView({
                       </button>
                     </td>
                     <td style={{ textAlign: 'right' }}>
-                      <button className="btn danger sm" onClick={() => void onDelete(o.id)} aria-label={`Delete ${o.name}`}>
-                        <Trash2 size={14} />
-                      </button>
+                      <div className="row" style={{ justifyContent: 'flex-end' }}>
+                        <button className="btn sm" onClick={() => startEditing(o)} aria-label={`Edit ${o.name}`}>
+                          <Pencil size={14} />
+                        </button>
+                        <button className="btn danger sm" onClick={() => void onDelete(o.id)} aria-label={`Delete ${o.name}`}>
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -295,7 +438,7 @@ export function ObligationsView({
         </div>
 
         {showAddRev && (
-          <form onSubmit={handleCreateRevenue} className="card" style={{ background: '#0b1324', display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <form onSubmit={handleCreateRevenue} className="card-surface stack" style={{ gap: 10 }}>
             <div className="grid-3">
               <label>
                 <div className="muted" style={{ fontSize: '0.8rem', marginBottom: 4 }}>Stream name</div>
@@ -334,7 +477,7 @@ export function ObligationsView({
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             <div className="muted" style={{ fontSize: '0.82rem' }}>Suggested inflows</div>
             {suggestedRevs.map((r) => (
-              <div key={r.id} className="card between" style={{ background: '#0b1324', padding: 12 }}>
+              <div key={r.id} className="card-surface between" style={{ padding: 12 }}>
                 <div>
                   <strong>{r.name}</strong>{' '}
                   <span className="chip info">{r.frequency}</span>
