@@ -30,6 +30,7 @@ const schedulerTimer = startAlertScheduler({
   intervalSeconds: config.alertIntervalSeconds,
   db: app.db,
   coingecko: app.coingecko,
+  config,
 });
 
 server.listen(config.port, () => {
