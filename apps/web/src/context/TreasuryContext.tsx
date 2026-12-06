@@ -1,0 +1,422 @@
+'use client';
+
+import { createContext, useContext, useEffect, useState } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
+import type { Adapter, MessageSignerWalletAdapter } from '@solana/wallet-adapter-base';
+import { useWallet } from '@solana/wallet-adapter-react';
+import {
+  computeSwapSizing,
+  DEFAULT_POLICY,
+  type Frequency,
+  type Obligation,
+  type ObligationCategory,
+  type PolicyConfig,
+  type RevenueStream,
+  type StressScenario,
+  type TreasuryInput,
+} from '@runway/engine';
+import { runwayApi } from '../lib/api.ts';
+import { encodeBase58 } from '../lib/base58.ts';
+import { registerServiceWorker } from '../lib/push.ts';
+import {
+  computeSampleState,
+  computeSampleSwapQuote,
+  createInitialSampleInput,
+} from '../lib/sampleRuntime.ts';
+import type {
+  AuthSession,
+  SwapQuoteResponse,
+  TreasuryAppState,
+  ViewTab,
+  WhyExplanation,
+} from '../lib/types.ts';
+import type { EntryTab } from '../views/ConnectView.tsx';
+
+export type DashboardTab = 'overview' | 'obligations' | 'stress' | 'guard';
+
+const TAB_TO_PATH: Record<ViewTab, string> = {
+  landing: '/',
+  connect: '/app',
+  overview: '/overview',
+  obligations: '/obligations',
+  stress: '/stress',
+  guard: '/guard',
+};
+
+interface TreasuryContextValue {
+  session: AuthSession | null;
+  state: TreasuryAppState | null;
+  sampleInput: TreasuryInput;
+  busy: boolean;
+  error: string | null;
+  setError: (err: string | null) => void;
+  connectInitialTab: EntryTab;
+  setConnectInitialTab: (t: EntryTab) => void;
+  savedWallets: Array<{ address: string; totalUsd: number; stableDays: number | null }>;
+  includeRevenue: boolean;
+  webhookUrl: string | null;
+  why: WhyExplanation | null;
+  setWhy: (w: WhyExplanation | null) => void;
+  fixState: { open: boolean; alertId?: string };
+  setFixState: (s: { open: boolean; alertId?: string }) => void;
+  payOpen: boolean;
+  setPayOpen: (open: boolean) => void;
+  solanaPayOpen: boolean;
+  setSolanaPayOpen: (open: boolean) => void;
+  settingsOpen: boolean;
+  setSettingsOpen: (open: boolean) => void;
+  navigateTab: (next: ViewTab) => void;
+  handleConnectOwner: (adapterOverride?: Adapter) => Promise<void>;
+  handleConnectMock: () => Promise<void>;
+  handleStartWatch: (address: string) => Promise<void>;
+  handleStartSample: () => void;
+  handleDisconnect: () => void;
+  refreshLiveState: (activeSession: AuthSession, includeRevFlag?: boolean) => Promise<void>;
+  updateSample: (
+    nextInput: TreasuryInput,
+    stressScenario?: StressScenario | null,
+    includeRevFlag?: boolean,
+  ) => void;
+  setState: React.Dispatch<React.SetStateAction<TreasuryAppState | null>>;
+  setIncludeRevenue: React.Dispatch<React.SetStateAction<boolean>>;
+  setWebhookUrl: React.Dispatch<React.SetStateAction<string | null>>;
+  sampleQuote: SwapQuoteResponse | null;
+}
+
+const TreasuryContext = createContext<TreasuryContextValue | null>(null);
+
+export function TreasuryProvider({ children }: { children: React.ReactNode }) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const { publicKey, signMessage, connected, disconnect, wallet } = useWallet();
+
+  const [session, setSession] = useState<AuthSession | null>(null);
+  const [connectInitialTab, setConnectInitialTab] = useState<EntryTab>('wallet');
+  const [state, setState] = useState<TreasuryAppState | null>(null);
+  const [sampleInput, setSampleInput] = useState<TreasuryInput>(() => createInitialSampleInput());
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const [why, setWhy] = useState<WhyExplanation | null>(null);
+  const [fixState, setFixState] = useState<{ open: boolean; alertId?: string }>({ open: false });
+  const [payOpen, setPayOpen] = useState(false);
+  const [solanaPayOpen, setSolanaPayOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [includeRevenue, setIncludeRevenue] = useState(false);
+  const [webhookUrl, setWebhookUrl] = useState<string | null>(null);
+  const [savedWallets, setSavedWallets] = useState<
+    Array<{ address: string; totalUsd: number; stableDays: number | null }>
+  >(() => {
+    if (typeof window === 'undefined') return [];
+    try {
+      const raw = localStorage.getItem('runway_saved_wallets');
+      return raw
+        ? (JSON.parse(raw) as Array<{ address: string; totalUsd: number; stableDays: number | null }>)
+        : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const rememberWallet = (address: string, snap: TreasuryAppState['snapshot']) => {
+    setSavedWallets((prev) => {
+      const next = [
+        {
+          address,
+          totalUsd: snap.valuation.totalUsd,
+          stableDays: snap.runway.stableDays,
+        },
+        ...prev.filter((w) => w.address !== address),
+      ].slice(0, 5);
+      try {
+        localStorage.setItem('runway_saved_wallets', JSON.stringify(next));
+      } catch {
+        // ignore storage quota errors
+      }
+      return next;
+    });
+  };
+
+  const navigateTab = (next: ViewTab) => {
+    const targetPath = TAB_TO_PATH[next];
+    if (pathname !== targetPath) {
+      router.push(targetPath);
+    }
+  };
+
+  const refreshLiveState = async (activeSession: AuthSession, includeRevFlag = includeRevenue) => {
+    const [runwayRes, oblRes, alertsRes, policyRes, webhookRes] = await Promise.all([
+      runwayApi.getRunway(activeSession, 90, includeRevFlag),
+      runwayApi.getObligations(activeSession),
+      runwayApi.getAlerts(activeSession),
+      runwayApi.getPolicy(activeSession),
+      runwayApi.getWebhook(activeSession).catch(() => ({ webhook_url: null })),
+    ]);
+
+    const snapshot = runwayRes as unknown as TreasuryAppState['snapshot'];
+    rememberWallet(activeSession.address, snapshot);
+    setWebhookUrl(webhookRes.webhook_url);
+    setState({
+      snapshot,
+      obligations: oblRes.obligations,
+      revenues: oblRes.revenues ?? [],
+      policy: policyRes.policy ?? DEFAULT_POLICY,
+      alerts: alertsRes.alerts,
+      stressResult: null,
+      replayResult: null,
+      dataQuality: runwayRes['data_quality'] as TreasuryAppState['dataQuality'],
+      attribution: runwayRes['attribution'] as TreasuryAppState['attribution'],
+    });
+  };
+
+  const handleStartWatch = async (address: string) => {
+    setError(null);
+    setBusy(true);
+    try {
+      const res = await runwayApi.startWatch(address);
+      const nextSession: AuthSession = {
+        mode: 'watch',
+        address: res.address,
+        token: res.session_token,
+        expiresAt: res.expires_at,
+      };
+      setSession(nextSession);
+      await refreshLiveState(nextSession);
+      navigateTab(pathname === '/guard' ? 'guard' : 'overview');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to start watch-only session');
+      if (pathname === '/') {
+        setConnectInitialTab('watch');
+        navigateTab('connect');
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    void registerServiceWorker();
+    const params = new URLSearchParams(window.location.search);
+    const watchParam = params.get('watch');
+    if (watchParam) {
+      void handleStartWatch(watchParam);
+    }
+    if (window.location.pathname === '/guard') {
+      const alertId = params.get('alert') ?? undefined;
+      if (params.get('action') === 'fix') {
+        setFixState({ open: true, ...(alertId ? { alertId } : {}) });
+      }
+    }
+  }, []);
+
+  const handleConnectOwner = async (adapterOverride?: Adapter) => {
+    setError(null);
+    setBusy(true);
+    try {
+      const adapter = adapterOverride ?? wallet?.adapter;
+      if (!adapter) {
+        throw new Error('Select an installed Solana wallet first.');
+      }
+
+      if (!adapter.connected) {
+        await adapter.connect();
+      }
+
+      const activePubkey = adapter.publicKey ?? publicKey;
+      if (!activePubkey) {
+        throw new Error('Wallet connected, but did not provide a public key. Try reconnecting.');
+      }
+
+      const signerAdapter = adapter as Partial<MessageSignerWalletAdapter>;
+      const signFn =
+        typeof signerAdapter.signMessage === 'function'
+          ? signerAdapter.signMessage.bind(signerAdapter)
+          : signMessage;
+
+      if (!signFn) {
+        throw new Error(
+          `${adapter.name} does not support off-chain message signing (SIWS). Use Watch-only mode or a Wallet Standard wallet like Phantom/Solflare.`,
+        );
+      }
+
+      const address = activePubkey.toBase58();
+      const { message } = await runwayApi.requestNonce(address);
+      const sigBytes = await signFn(new TextEncoder().encode(message));
+      const signature = encodeBase58(sigBytes);
+      const verified = await runwayApi.verifySiws(address, message, signature);
+
+      const nextSession: AuthSession = {
+        mode: 'owner',
+        address: verified.address,
+        token: verified.session_token,
+        expiresAt: verified.expires_at,
+      };
+      setSession(nextSession);
+      await refreshLiveState(nextSession);
+      navigateTab(pathname === '/guard' ? 'guard' : 'overview');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Wallet sign-in failed';
+      if (msg.toLowerCase().includes('reject') || msg.toLowerCase().includes('declined')) {
+        setError('Wallet request was rejected. Approve the connection and signature in your wallet, or try Watch-only mode.');
+      } else {
+        setError(msg);
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleConnectMock = async () => {
+    setError(null);
+    setBusy(true);
+    try {
+      const subtle = window.crypto?.subtle;
+      if (!subtle) {
+        throw new Error('WebCrypto is unavailable in this browser.');
+      }
+      const kp = (await subtle.generateKey('Ed25519', true, ['sign', 'verify'])) as CryptoKeyPair;
+      const spki = new Uint8Array(await subtle.exportKey('spki', kp.publicKey));
+      const address = encodeBase58(spki.slice(-32));
+      const { message } = await runwayApi.requestNonce(address);
+      const sigBuf = await subtle.sign('Ed25519', kp.privateKey, new TextEncoder().encode(message));
+      const signature = encodeBase58(new Uint8Array(sigBuf));
+      const verified = await runwayApi.verifySiws(address, message, signature);
+      const nextSession: AuthSession = {
+        mode: 'owner',
+        address: verified.address,
+        token: verified.session_token,
+        expiresAt: verified.expires_at,
+      };
+      setSession(nextSession);
+      await refreshLiveState(nextSession);
+      navigateTab(pathname === '/guard' ? 'guard' : 'overview');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Mock dev wallet SIWS failed');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleStartSample = () => {
+    setError(null);
+    const initial = createInitialSampleInput();
+    setSampleInput(initial);
+    setSession({
+      mode: 'sample',
+      address: 'SampleTreasury111111111111111111111111111111',
+      token: null,
+      expiresAt: null,
+    });
+    setState(computeSampleState(initial, 90, false));
+    navigateTab(pathname === '/guard' ? 'guard' : 'overview');
+  };
+
+  const handleDisconnect = () => {
+    setSession(null);
+    setState(null);
+    setSettingsOpen(false);
+    navigateTab('connect');
+    if (connected) {
+      void disconnect();
+    }
+  };
+
+  const updateSample = (
+    nextInput: TreasuryInput,
+    stressScenario?: StressScenario | null,
+    includeRevFlag = includeRevenue,
+  ) => {
+    setSampleInput(nextInput);
+    setState(computeSampleState(nextInput, 90, includeRevFlag, stressScenario));
+  };
+
+  const watchSizing =
+    session?.mode === 'watch' && state
+      ? computeSwapSizing({
+          snapshot: state.snapshot,
+          obligations: state.obligations,
+          revenues: state.revenues,
+          asOfDate: state.snapshot.asOfDate,
+          policy: state.policy,
+        })
+      : null;
+
+  const watchSolPrice =
+    state?.snapshot.valuation.items.find(
+      (i) => !i.isStablecoin && (i.symbol.toUpperCase() === 'SOL' || i.symbol.toUpperCase() === 'WSOL'),
+    )?.priceUsd ?? 0;
+
+  const sampleQuote: SwapQuoteResponse | null =
+    session?.mode === 'sample' && state
+      ? computeSampleSwapQuote(sampleInput, state.obligations, state.policy)
+      : session?.mode === 'watch' && state && watchSizing && watchSizing.sellUsd > 0
+        ? {
+            quote_id: 'watch-preview',
+            alert_id: state.alerts.find((a) => a.status === 'OPEN')?.id ?? null,
+            sell_asset: 'SOL',
+            sell_amount: watchSolPrice > 0 ? (watchSizing.sellUsd / watchSolPrice).toFixed(4) : '—',
+            sell_usd: watchSizing.sellUsd.toFixed(2),
+            buy_asset: 'USDC',
+            expected_out: watchSizing.sellUsd.toFixed(2),
+            min_out: (watchSizing.sellUsd * (1 - state.policy.maxSwapSlippageBps / 10_000)).toFixed(2),
+            price_impact_bps: 0,
+            slippage_bps: state.policy.maxSwapSlippageBps,
+            expires_at: new Date(Date.now() + 60_000).toISOString(),
+            remaining_gap_usd: watchSizing.remainingGapUsd.toFixed(2),
+            burn_reduction_needed_monthly_usd: watchSizing.burnReductionNeededMonthlyUsd.toFixed(2),
+            before: watchSizing.before,
+            after: watchSizing.after,
+            note: watchSizing.note,
+          }
+        : null;
+
+  return (
+    <TreasuryContext.Provider
+      value={{
+        session,
+        state,
+        sampleInput,
+        busy,
+        error,
+        setError,
+        connectInitialTab,
+        setConnectInitialTab,
+        savedWallets,
+        includeRevenue,
+        webhookUrl,
+        why,
+        setWhy,
+        fixState,
+        setFixState,
+        payOpen,
+        setPayOpen,
+        solanaPayOpen,
+        setSolanaPayOpen,
+        settingsOpen,
+        setSettingsOpen,
+        navigateTab,
+        handleConnectOwner,
+        handleConnectMock,
+        handleStartWatch,
+        handleStartSample,
+        handleDisconnect,
+        refreshLiveState,
+        updateSample,
+        setState,
+        setIncludeRevenue,
+        setWebhookUrl,
+        sampleQuote,
+      }}
+    >
+      {children}
+    </TreasuryContext.Provider>
+  );
+}
+
+export function useTreasury(): TreasuryContextValue {
+  const ctx = useContext(TreasuryContext);
+  if (!ctx) {
+    throw new Error('useTreasury must be used inside TreasuryProvider');
+  }
+  return ctx;
+}
