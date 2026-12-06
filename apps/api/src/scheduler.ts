@@ -6,8 +6,10 @@ import {
 } from '@runway/engine';
 import type { PolicyAlert } from '@runway/engine';
 import type { CoinGeckoClient } from './coingecko.ts';
+import type { AppConfig } from './config.ts';
 import { randomId } from './crypto.ts';
 import type { AppDatabase, StoredAlert } from './db.ts';
+import { dispatchWebPushAlerts } from './webpush.ts';
 
 export async function syncWalletAlerts(input: {
   walletAddress: string;
@@ -76,7 +78,12 @@ export async function syncWalletAlerts(input: {
     };
 
     const escalated = existing && existing.severity !== alert.severity && alert.severity === 'CRITICAL';
-    if ((!existing || escalated) && !inCooldown) {
+    const reminderDue =
+      existing &&
+      record.status === 'OPEN' &&
+      (!existing.lastNotifiedAt ||
+        new Date(nowIso).getTime() - new Date(existing.lastNotifiedAt).getTime() >= 24 * 3_600_000);
+    if ((!existing || escalated || reminderDue) && !inCooldown) {
       record.lastNotifiedAt = nowIso;
       newlyTriggered.push(record);
     }
@@ -155,6 +162,7 @@ export function startAlertScheduler(input: {
   intervalSeconds: number;
   db: AppDatabase;
   coingecko: CoinGeckoClient;
+  config?: Pick<AppConfig, 'vapidPublicKey' | 'vapidPrivateKey' | 'vapidSubject'>;
   fetchImpl?: typeof fetch;
   onNotify?: (walletAddress: string, alerts: StoredAlert[]) => Promise<void> | void;
 }): NodeJS.Timeout {
@@ -169,6 +177,15 @@ export function startAlertScheduler(input: {
           coingecko: input.coingecko,
         });
         if (newlyTriggered.length > 0) {
+          if (input.config) {
+            await dispatchWebPushAlerts({
+              walletAddress,
+              alerts: newlyTriggered,
+              db: input.db,
+              config: input.config,
+              fetchImpl: input.fetchImpl,
+            });
+          }
           await dispatchWebhookAlerts(walletAddress, newlyTriggered, input.db, input.fetchImpl);
           if (input.onNotify) {
             await input.onNotify(walletAddress, newlyTriggered);
