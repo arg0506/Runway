@@ -1,4 +1,7 @@
+'use client';
+
 import { AlertTriangle, CheckCircle2, QrCode, Send, ShieldAlert, Wrench } from 'lucide-react';
+import { DotMatrixText } from '../components/DotMatrixText.tsx';
 import type { ApiAlertRecord, AuthSession } from '../lib/types.ts';
 
 export function GuardView({
@@ -20,17 +23,19 @@ export function GuardView({
   const historyAlerts = alerts.filter((a) => a.status !== 'OPEN');
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+    <div className="stack" style={{ gap: 18 }}>
       <div className="between">
         <div>
-          <h2 style={{ margin: 0 }}>Runway Guard & Actions</h2>
-          <div className="muted" style={{ fontSize: '0.88rem', marginTop: 4 }}>
-            Policy breaches, depeg checks, one-click corrective swaps, and spendable-guarded payouts.
+          <div className="eyebrow" style={{ marginBottom: 8 }}>Runway Guard</div>
+          <DotMatrixText lines={['Policy Alerts & Fixes']} as="h2" size="page" align="left" />
+          <div className="muted" style={{ fontSize: '0.86rem', marginTop: 8 }}>
+            2-observation depeg checks, payroll lookahead monitoring, sized Jupiter swaps, and{' '}
+            <span className="mono">spendable_now</span>-guarded payouts.
           </div>
         </div>
         <div className="row">
           <button className="btn" onClick={onOpenSolanaPay}>
-            <QrCode size={15} /> Solana Pay Request
+            <QrCode size={15} /> Solana Pay URI
           </button>
           <button className="btn" onClick={onOpenPay} disabled={session.mode === 'sample'}>
             <Send size={15} /> New Payment
@@ -42,28 +47,25 @@ export function GuardView({
       </div>
 
       {/* Open alerts */}
-      <div className="card">
-        <h3 style={{ margin: '0 0 12px' }}>Open Alerts ({openAlerts.length})</h3>
+      <div className="card stack" style={{ gap: 12 }}>
+        <div className="between">
+          <h3 style={{ margin: 0 }}>Open Alerts ({openAlerts.length})</h3>
+          {session.mode === 'watch' && (
+            <span className="chip info">Watch-only: Connect owner wallet to execute fixes</span>
+          )}
+        </div>
+
         {openAlerts.length === 0 ? (
-          <div className="row" style={{ color: '#86efac' }}>
+          <div className="row" style={{ color: '#86efac', padding: '8px 0' }}>
             <CheckCircle2 size={18} />
             <span>No open policy alerts. All monitored thresholds are clear.</span>
           </div>
         ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <div className="stack" style={{ gap: 10 }}>
             {openAlerts.map((a) => (
               <div
                 key={a.id}
-                className="card between"
-                style={{
-                  background: '#0b1324',
-                  borderColor:
-                    a.severity === 'CRITICAL'
-                      ? 'rgba(239,68,68,0.5)'
-                      : a.severity === 'WARNING'
-                        ? 'rgba(245,158,11,0.45)'
-                        : 'var(--border)',
-                }}
+                className={`card-surface between alert-rail ${a.severity === 'CRITICAL' ? '' : 'warning'}`}
               >
                 <div style={{ maxWidth: '68%' }}>
                   <div className="row">
@@ -73,23 +75,31 @@ export function GuardView({
                       <AlertTriangle size={16} color="#fcd34d" />
                     )}
                     <strong>{a.type.replaceAll('_', ' ')}</strong>
-                    <span className={`chip ${a.severity === 'CRITICAL' ? 'critical' : a.severity === 'WARNING' ? 'watch' : 'info'}`}>
+                    <span
+                      className={`chip ${
+                        a.severity === 'CRITICAL'
+                          ? 'critical'
+                          : a.severity === 'WARNING'
+                            ? 'watch'
+                            : 'info'
+                      }`}
+                    >
                       {a.severity}
                     </span>
                   </div>
                   <div className="muted" style={{ fontSize: '0.88rem', marginTop: 6 }}>
                     {a.message}
                   </div>
-                  <div className="muted mono" style={{ fontSize: '0.78rem', marginTop: 4 }}>
-                    Current: {a.currentValue} · Threshold: {a.threshold}
+                  <div className="muted mono" style={{ fontSize: '0.78rem', marginTop: 6 }}>
+                    Observed: {a.currentValue} · Policy threshold: {a.threshold}
                   </div>
                 </div>
                 <div className="row">
                   <button className="btn primary sm" onClick={() => onOpenFix(a.id)}>
-                    Fix it
+                    <Wrench size={13} /> Fix it
                   </button>
                   {session.mode !== 'sample' && (
-                    <button className="btn sm" onClick={() => void onDismiss(a.id)}>
+                    <button className="btn sm ghost" onClick={() => void onDismiss(a.id)}>
                       Snooze 6h
                     </button>
                   )}
@@ -104,11 +114,17 @@ export function GuardView({
       {historyAlerts.length > 0 && (
         <div className="card">
           <h3 style={{ margin: '0 0 12px' }}>Resolved / Snoozed ({historyAlerts.length})</h3>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <div className="stack" style={{ gap: 6 }}>
             {historyAlerts.map((a) => (
-              <div key={a.id} className="between" style={{ padding: '8px 0', borderBottom: '1px solid var(--border)' }}>
+              <div
+                key={a.id}
+                className="between"
+                style={{ padding: '10px 0', borderBottom: '1px solid var(--border)' }}
+              >
                 <div>
-                  <span className="chip info" style={{ marginRight: 8 }}>{a.status}</span>
+                  <span className="chip info" style={{ marginRight: 8 }}>
+                    {a.status}
+                  </span>
                   <strong>{a.type.replaceAll('_', ' ')}</strong>
                   <span className="muted"> — {a.message}</span>
                 </div>
