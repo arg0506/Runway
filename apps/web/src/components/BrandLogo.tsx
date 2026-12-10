@@ -9,13 +9,17 @@ import { useId } from 'react';
 export function RunwayLogo({
   size = 26,
   badge = false,
+  variant = 'light',
 }: {
   size?: number;
   color?: string;
   badge?: boolean;
+  variant?: 'light' | 'dark';
 }) {
   const uid = useId().replace(/:/g, '');
   const gradId = `runway-platinum-${uid}`;
+  const mainStroke = variant === 'dark' ? '#111215' : `url(#${gradId})`;
+  const cutoutFill = variant === 'dark' ? '#F5F0DD' : '#090A0F';
 
   return (
     <svg
@@ -54,7 +58,7 @@ export function RunwayLogo({
         {/* Twin fast, tapered ears */}
         <path
           d="M155 227 111 95c-5-15 13-26 24-14l101 110M357 227l44-132c5-15-13-26-24-14L276 191"
-          stroke={`url(#${gradId})`}
+          stroke={mainStroke}
           strokeWidth="25"
           strokeLinecap="square"
           strokeLinejoin="bevel"
@@ -62,21 +66,21 @@ export function RunwayLogo({
         {/* Faceted rabbit mask */}
         <path
           d="m256 164 48 37 91 20-24 113-115 104-115-104-24-113 91-20 48-37Z"
-          fill={`url(#${gradId})`}
+          fill={mainStroke}
         />
         {/* Sharp negative-space eyes and central bridge */}
         <path
           d="m169 245 70 16-45 43-38-10 13-49ZM343 245l-70 16 45 43 38-10-13-49Z"
-          fill="#090A0F"
+          fill={cutoutFill}
         />
         <path
           d="m244 291 12-14 12 14-12 50-12-50Z"
-          fill="#090A0F"
+          fill={cutoutFill}
         />
         {/* Crisp lower cheek cuts */}
         <path
           d="m211 346 45 28 45-28-45 58-45-58Z"
-          fill="#090A0F"
+          fill={cutoutFill}
         />
       </g>
     </svg>
