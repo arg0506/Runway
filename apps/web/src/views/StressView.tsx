@@ -165,64 +165,66 @@ export function StressView({
           </div>
 
           {/* Dark Historical Replay Card */}
-          <div className="rw-dark-cta" style={{ minHeight: 190, padding: 20 }}>
-            <div style={{ position: 'relative', zIndex: 2 }}>
-              <div style={{ fontSize: '1.08rem', fontWeight: 700 }}>
-                365d <span className="rw-dark-cta-tag">CoinGecko</span> Crash Replay
-              </div>
-
-              {state.replayResult ? (
-                <div className="stack" style={{ gap: 8, marginTop: 12 }}>
-                  {(
-                    [
-                      state.replayResult.windows.d7,
-                      state.replayResult.windows.d30,
-                      state.replayResult.windows.d90,
-                    ] as const
-                  ).map((w) => (
-                    <button
-                      key={w.windowDays}
-                      type="button"
-                      onClick={() =>
-                        void applyAndRun({
-                          ...scenario,
-                          solDrawdownPct: Number(w.worstDrawdownPct.toFixed(1)),
-                        })
-                      }
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        padding: '8px 12px',
-                        borderRadius: 12,
-                        border: '1px solid rgba(255,255,255,0.14)',
-                        background: 'rgba(255,255,255,0.06)',
-                        color: '#ffffff',
-                        cursor: 'pointer',
-                        fontSize: '0.82rem',
-                      }}
-                    >
-                      <span className="row" style={{ gap: 6 }}>
-                        <TrendingDown size={13} /> Worst {w.windowDays}d
-                      </span>
-                      <span className="mono">−{w.worstDrawdownPct.toFixed(1)}%</span>
-                    </button>
-                  ))}
-                  <div style={{ fontSize: '0.72rem', color: '#9ca3af', lineHeight: 1.45, marginTop: 4 }}>
-                    30d 95% parametric: {state.replayResult.parametric30d.horizon95MovePct.d30.toFixed(1)}%.{' '}
-                    {state.replayResult.disclaimer}
-                  </div>
+          <div className="rw-dark-cta-stack">
+            <div className="rw-dark-cta" style={{ minHeight: 190, padding: 22 }}>
+              <div style={{ position: 'relative', zIndex: 2 }}>
+                <div style={{ fontSize: '1.08rem', fontWeight: 700 }}>
+                  365d <span className="rw-dark-cta-tag">CoinGecko</span> Crash Replay
                 </div>
-              ) : (
-                <>
-                  <p style={{ margin: '8px 0 14px', fontSize: '0.82rem', color: '#a1a7b5', lineHeight: 1.5 }}>
-                    Replay worst 7d, 30d, and 90d historical SOL peak-to-trough crashes against current reserves.
-                  </p>
-                  <button type="button" className="rw-blue-cta-btn" onClick={onLoadReplay}>
-                    <History size={15} /> Load 365d Replay
-                  </button>
-                </>
-              )}
+
+                {state.replayResult ? (
+                  <div className="stack" style={{ gap: 8, marginTop: 12 }}>
+                    {(
+                      [
+                        state.replayResult.windows.d7,
+                        state.replayResult.windows.d30,
+                        state.replayResult.windows.d90,
+                      ] as const
+                    ).map((w) => (
+                      <button
+                        key={w.windowDays}
+                        type="button"
+                        onClick={() =>
+                          void applyAndRun({
+                            ...scenario,
+                            solDrawdownPct: Number(w.worstDrawdownPct.toFixed(1)),
+                          })
+                        }
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          padding: '8px 12px',
+                          borderRadius: 12,
+                          border: '1px solid rgba(255,255,255,0.14)',
+                          background: 'rgba(255,255,255,0.06)',
+                          color: '#ffffff',
+                          cursor: 'pointer',
+                          fontSize: '0.82rem',
+                        }}
+                      >
+                        <span className="row" style={{ gap: 6 }}>
+                          <TrendingDown size={13} /> Worst {w.windowDays}d
+                        </span>
+                        <span className="mono">−{w.worstDrawdownPct.toFixed(1)}%</span>
+                      </button>
+                    ))}
+                    <div style={{ fontSize: '0.72rem', color: '#9ca3af', lineHeight: 1.45, marginTop: 4 }}>
+                      30d 95% parametric: {state.replayResult.parametric30d.horizon95MovePct.d30.toFixed(1)}%.{' '}
+                      {state.replayResult.disclaimer}
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <p style={{ margin: '8px 0 14px', fontSize: '0.82rem', color: '#a1a7b5', lineHeight: 1.5 }}>
+                      Replay worst 7d, 30d, and 90d historical SOL peak-to-trough crashes against current reserves.
+                    </p>
+                    <button type="button" className="rw-blue-cta-btn" onClick={onLoadReplay}>
+                      <History size={15} /> Load 365d Replay
+                    </button>
+                  </>
+                )}
+              </div>
             </div>
           </div>
         </div>

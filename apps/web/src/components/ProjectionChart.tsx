@@ -104,13 +104,13 @@ export function ProjectionChart({
           </linearGradient>
         </defs>
 
-        {/* Zero line */}
+        {/* Zero line (subtle in compact view) */}
         <line
           x1={padL}
           x2={width - padR}
           y1={zeroY}
           y2={zeroY}
-          stroke="rgba(239, 68, 68, 0.35)"
+          stroke={compact ? 'rgba(90, 156, 248, 0.22)' : 'rgba(239, 68, 68, 0.35)'}
           strokeDasharray="4 4"
         />
 
@@ -132,15 +132,17 @@ export function ProjectionChart({
 
         {/* Shaded area + lines */}
         <path d={stableAreaPath} fill="url(#rwBlueFill)" />
-        <path
-          d={marketPath}
-          fill="none"
-          stroke="#8b5cf6"
-          strokeWidth="1.75"
-          strokeDasharray="4 4"
-          strokeOpacity="0.65"
-        />
-        <path d={stablePath} fill="none" stroke="#5a9cf8" strokeWidth="2.4" strokeLinecap="round" />
+        {!compact && (
+          <path
+            d={marketPath}
+            fill="none"
+            stroke="#8b5cf6"
+            strokeWidth="1.75"
+            strokeDasharray="4 4"
+            strokeOpacity="0.65"
+          />
+        )}
+        <path d={stablePath} fill="none" stroke="#5a9cf8" strokeWidth="2.2" strokeLinecap="round" />
 
         {/* Vertical dashed guide & dark pill callout (matches reference card) */}
         <line

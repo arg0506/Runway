@@ -35,23 +35,11 @@ import { SettingsDrawer } from './SettingsDrawer.tsx';
 import { SolanaPayDrawer } from './SolanaPayDrawer.tsx';
 import { WhyDrawer } from './WhyDrawer.tsx';
 
-const TAB_TITLES: Record<DashboardTab, { title: string; subtitle: string }> = {
-  overview: {
-    title: 'Overview',
-    subtitle: 'Liquid stablecoin runway, market reserves & upcoming obligations',
-  },
-  obligations: {
-    title: 'Obligations',
-    subtitle: '120-day auto-detected payroll, recurring burn & revenue streams',
-  },
-  stress: {
-    title: 'Stress Lab',
-    subtitle: 'Drawdown sensitivity, expense shocks & 365-day CoinGecko replay',
-  },
-  guard: {
-    title: 'Runway Guard',
-    subtitle: '2-observation depeg checks, Jupiter swaps & spendable-guarded payouts',
-  },
+const TAB_TITLES: Record<DashboardTab, string> = {
+  overview: 'Overview',
+  obligations: 'Obligations',
+  stress: 'Stress Lab',
+  guard: 'Runway Guard',
 };
 
 export function DashboardShell({ activeTab }: { activeTab: DashboardTab }) {
@@ -112,7 +100,7 @@ export function DashboardShell({ activeTab }: { activeTab: DashboardTab }) {
   }
 
   const openAlertsCount = state.alerts.filter((a) => a.status === 'OPEN').length;
-  const pageMeta = TAB_TITLES[activeTab];
+  const pageTitle = TAB_TITLES[activeTab];
 
   const navItems: Array<{ id: DashboardTab; label: string; icon: React.ReactNode; badge?: number }> = [
     { id: 'overview', label: 'Overview', icon: <LayoutGrid size={19} /> },
@@ -187,18 +175,37 @@ export function DashboardShell({ activeTab }: { activeTab: DashboardTab }) {
       {/* Main Pure-White Rounded Canvas */}
       <div className="rw-canvas">
         <header className="rw-topbar">
-          <div>
-            <h1 className="rw-title">{pageMeta.title}</h1>
-            <div className="rw-subtitle">
-              {pageMeta.subtitle} · <span>{state.attribution.label}</span>
-            </div>
+          <div className="rw-title-group">
+            <h1 className="rw-title">{pageTitle}</h1>
+            {session.mode === 'sample' && (
+              <button
+                type="button"
+                className="rw-mode-pill"
+                onClick={handleDisconnect}
+                title="Sample data — not a real wallet. Click to connect a real wallet."
+              >
+                <span className="rw-mode-dot" />
+                Sample Mode · Connect Wallet
+              </button>
+            )}
+            {session.mode === 'watch' && (
+              <button
+                type="button"
+                className="rw-mode-pill"
+                onClick={handleDisconnect}
+                title="Watch-only mode. Click to connect owner wallet."
+              >
+                <span className="rw-mode-dot watch" />
+                Watch-Only · Connect Owner
+              </button>
+            )}
           </div>
 
           <div className="rw-topbar-actions">
             <button
               type="button"
               className="rw-icon-circle"
-              title="Explore obligations & 120d history"
+              title="Inspect obligations & 120d history"
               aria-label="Inspect obligations"
               onClick={() => navigateTab('obligations')}
             >
@@ -214,16 +221,6 @@ export function DashboardShell({ activeTab }: { activeTab: DashboardTab }) {
             >
               <Bell size={17} />
               {openAlertsCount > 0 && <span className="rw-bell-dot" />}
-            </button>
-
-            <button
-              type="button"
-              className="rw-icon-circle"
-              title="Policy & Settings"
-              aria-label="Policy & Settings"
-              onClick={() => setSettingsOpen(true)}
-            >
-              <Settings size={17} />
             </button>
 
             <div className="wallet-pill">
@@ -290,6 +287,16 @@ export function DashboardShell({ activeTab }: { activeTab: DashboardTab }) {
                     }}
                     onClick={() => {
                       setWalletMenuOpen(false);
+                      setSettingsOpen(true);
+                    }}
+                  >
+                    <Settings size={14} /> Policy &amp; Settings
+                  </button>
+                  <button
+                    className="btn sm ghost"
+                    style={{ justifyContent: 'flex-start' }}
+                    onClick={() => {
+                      setWalletMenuOpen(false);
                       handleDisconnect();
                     }}
                   >
@@ -300,30 +307,6 @@ export function DashboardShell({ activeTab }: { activeTab: DashboardTab }) {
             </div>
           </div>
         </header>
-
-        {session.mode === 'sample' && (
-          <div className="banner sample">
-            <span>
-              <strong>Sample data — not a real wallet.</strong> Interactive §6.9 golden treasury
-              preview.
-            </span>
-            <button className="btn sm" onClick={handleDisconnect}>
-              Connect real wallet
-            </button>
-          </div>
-        )}
-
-        {session.mode === 'watch' && (
-          <div className="banner watch">
-            <span>
-              <strong>Watch-only mode.</strong> Live valuation and detection enabled; swaps &amp;
-              payments require connecting the owner wallet.
-            </span>
-            <button className="btn sm" onClick={handleDisconnect}>
-              Connect owner
-            </button>
-          </div>
-        )}
 
         {error && (
           <div className="card-surface" style={{ borderColor: '#fecaca', background: '#fef2f2', color: '#b91c1c' }}>

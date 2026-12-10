@@ -208,15 +208,17 @@ export function ConnectView({
               </div>
             </div>
 
-            <div className="rw-dark-cta" style={{ minHeight: 150, padding: 22 }}>
-              <div style={{ position: 'relative', zIndex: 2 }}>
-                <div style={{ fontSize: '1.1rem', fontWeight: 700 }}>
-                  Non-custodial <span className="rw-dark-cta-tag">SIWS</span> architecture
+            <div className="rw-dark-cta-stack">
+              <div className="rw-dark-cta" style={{ minHeight: 150, padding: 22 }}>
+                <div style={{ position: 'relative', zIndex: 2 }}>
+                  <div style={{ fontSize: '1.1rem', fontWeight: 700 }}>
+                    Non-custodial <span className="rw-dark-cta-tag">SIWS</span> architecture
+                  </div>
+                  <p style={{ margin: '8px 0 0', fontSize: '0.84rem', color: '#a1a7b5', lineHeight: 1.5 }}>
+                    No seed phrases ever requested. Jupiter swaps are simulated on Solana RPC before
+                    wallet signing, and market feeds are proxied server-side by CoinGecko.
+                  </p>
                 </div>
-                <p style={{ margin: '8px 0 0', fontSize: '0.84rem', color: '#a1a7b5', lineHeight: 1.5 }}>
-                  No seed phrases ever requested. Jupiter swaps are simulated on Solana RPC before
-                  wallet signing, and market feeds are proxied server-side by CoinGecko.
-                </p>
               </div>
             </div>
           </div>

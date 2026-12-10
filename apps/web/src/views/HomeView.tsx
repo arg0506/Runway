@@ -20,7 +20,6 @@ import {
   DAYS_PER_MONTH,
 } from '@runway/engine';
 import { ProjectionChart } from '../components/ProjectionChart.tsx';
-import { StatusChip } from '../components/StatusChip.tsx';
 import type { TreasuryAppState, WhyExplanation } from '../lib/types.ts';
 
 function fmtDays(days: number | null): string {
@@ -66,7 +65,7 @@ export function HomeView({
 
   const upcomingEvents = snapshot.cashflow.stableSeries
     .filter((pt) => pt.events.length > 0)
-    .slice(0, 6);
+    .slice(0, 5);
 
   const filteredHoldings = snapshot.valuation.items.filter((h) => {
     if (bucketFilter === 'stable') return !h.excludedFromLiquid && h.isStablecoin;
@@ -154,7 +153,7 @@ export function HomeView({
     });
 
   return (
-    <div className="stack" style={{ gap: 22 }}>
+    <div className="stack" style={{ gap: 26 }}>
       {dataQuality.error && (
         <div className="banner sample">
           <span>
@@ -163,15 +162,11 @@ export function HomeView({
         </div>
       )}
 
-      {/* Top Bento Row: Ice-Blue Projection Card + 3 Pastel Pillar Cards */}
+      {/* Top Bento Row: Ice-Blue Treasury Card + 3 Pastel Pillar Cards */}
       <div className="rw-bento-top">
-        {/* Left: Portfolio / Runway Projection Hero Card */}
         <div>
           <div className="rw-section-head">
             <h2 className="rw-section-title">Treasury</h2>
-            <div className="row" style={{ gap: 8 }}>
-              <StatusChip status={snapshot.policyStatus} />
-            </div>
           </div>
 
           <div className="rw-portfolio-card">
@@ -180,8 +175,8 @@ export function HomeView({
                 <div className="rw-hero-figure">
                   ${snapshot.valuation.totalUsd.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </div>
-                <div className="muted" style={{ fontSize: '0.8rem', marginTop: 2 }}>
-                  Liquid treasury · ${snapshot.valuation.stableUsd.toLocaleString(undefined, { maximumFractionDigits: 0 })} stablecoins
+                <div className="muted" style={{ fontSize: '0.82rem', marginTop: 2 }}>
+                  Treasury balance
                 </div>
               </div>
               <button
@@ -190,7 +185,7 @@ export function HomeView({
                 onClick={openWhyFundedThrough}
                 title="Why this projection?"
                 aria-label="Explain treasury projection"
-                style={{ padding: '4px 8px' }}
+                style={{ padding: '4px 6px' }}
               >
                 <MoreVertical size={16} />
               </button>
@@ -204,8 +199,8 @@ export function HomeView({
               compact
             />
 
-            <div className="between" style={{ paddingTop: 4 }}>
-              <div className="row" style={{ gap: 4 }}>
+            <div className="between" style={{ paddingTop: 2 }}>
+              <div className="row" style={{ gap: 2 }}>
                 {([7, 30, 90] as const).map((h) => (
                   <button
                     key={h}
@@ -213,12 +208,11 @@ export function HomeView({
                     onClick={() => setHorizonDays(h)}
                     style={{
                       border: 'none',
-                      background: horizonDays === h ? 'rgba(17,19,24,0.08)' : 'transparent',
-                      color: horizonDays === h ? '#111318' : '#6b7280',
-                      fontWeight: horizonDays === h ? 700 : 600,
-                      fontSize: '0.76rem',
-                      padding: '4px 9px',
-                      borderRadius: 999,
+                      background: 'transparent',
+                      color: horizonDays === h ? '#111318' : '#7b8394',
+                      fontWeight: horizonDays === h ? 800 : 500,
+                      fontSize: '0.75rem',
+                      padding: '4px 8px',
                       cursor: 'pointer',
                     }}
                   >
@@ -228,23 +222,24 @@ export function HomeView({
               </div>
               <span className="mono muted" style={{ fontSize: '0.74rem' }}>
                 {snapshot.cashflow.stableUnderfundedDay !== null
-                  ? `Shortfall Day +${snapshot.cashflow.stableUnderfundedDay}`
+                  ? `Day +${snapshot.cashflow.stableUnderfundedDay} shortfall`
                   : 'Funded >90d'}
               </span>
             </div>
           </div>
         </div>
 
-        {/* Right: 3 Pastel Bento Pillar Cards */}
+        {/* Right: 3 Clean Pastel Bento Cards */}
         <div>
           <div className="rw-section-head">
-            <h2 className="rw-section-title">Runway Pillars</h2>
+            <h2 className="rw-section-title">Your Reserves</h2>
             <button
               type="button"
               className="btn sm ghost"
               onClick={onGoStress}
               title="Open Stress Lab"
-              style={{ padding: '4px 8px' }}
+              aria-label="Open Stress Lab"
+              style={{ padding: '4px 6px' }}
             >
               <SlidersHorizontal size={16} />
             </button>
@@ -257,11 +252,10 @@ export function HomeView({
                 <div>
                   <div className="rw-pastel-val">
                     {snapshot.runway.stableDays !== null
-                      ? `${snapshot.runway.stableDays.toFixed(1)}d`
+                      ? `${snapshot.runway.stableDays.toFixed(1)} days`
                       : '—'}
                   </div>
-                  <div className="rw-pastel-sub">Stable Runway</div>
-                  <div className="mono muted" style={{ fontSize: '0.76rem', marginTop: 4 }}>
+                  <div className="rw-pastel-sub">
                     ${snapshot.valuation.stableUsd.toLocaleString(undefined, { maximumFractionDigits: 0 })} USDC
                   </div>
                 </div>
@@ -276,12 +270,12 @@ export function HomeView({
               </div>
               <div className="rw-pastel-foot">
                 <span className="rw-tile-badge">
-                  <ShieldCheck size={17} />
+                  <ShieldCheck size={18} />
                 </span>
                 <span
                   className="mono"
                   style={{
-                    fontSize: '0.78rem',
+                    fontSize: '0.8rem',
                     fontWeight: 700,
                     color:
                       snapshot.cashflow.stableUnderfundedDay !== null &&
@@ -303,11 +297,10 @@ export function HomeView({
                 <div>
                   <div className="rw-pastel-val">
                     {snapshot.runway.marketDays !== null
-                      ? `${snapshot.runway.marketDays.toFixed(1)}d`
+                      ? `${snapshot.runway.marketDays.toFixed(1)} days`
                       : '—'}
                   </div>
-                  <div className="rw-pastel-sub">Market Runway</div>
-                  <div className="mono muted" style={{ fontSize: '0.76rem', marginTop: 4 }}>
+                  <div className="rw-pastel-sub">
                     ${snapshot.valuation.volatileUsd.toLocaleString(undefined, { maximumFractionDigits: 0 })} volatile
                   </div>
                 </div>
@@ -322,9 +315,9 @@ export function HomeView({
               </div>
               <div className="rw-pastel-foot">
                 <span className="rw-tile-badge">
-                  <TrendingUp size={17} />
+                  <TrendingUp size={18} />
                 </span>
-                <span className="mono" style={{ fontSize: '0.78rem', fontWeight: 700, color: '#15803d' }}>
+                <span className="mono" style={{ fontSize: '0.8rem', fontWeight: 700, color: '#15803d' }}>
                   {snapshot.runway.marketMonths !== null
                     ? `${snapshot.runway.marketMonths.toFixed(2)} mo`
                     : 'No burn'}
@@ -332,7 +325,7 @@ export function HomeView({
               </div>
             </div>
 
-            {/* Card 3: Cream — Monthly Burn & Exposure */}
+            {/* Card 3: Cream — Monthly Burn */}
             <div className="rw-pastel-card cream">
               <div className="between" style={{ alignItems: 'flex-start' }}>
                 <div>
@@ -340,9 +333,6 @@ export function HomeView({
                     ${Math.round(snapshot.burn.grossBurnMonthlyUsd).toLocaleString()}
                   </div>
                   <div className="rw-pastel-sub">Monthly Burn</div>
-                  <div className="mono muted" style={{ fontSize: '0.76rem', marginTop: 4 }}>
-                    {snapshot.valuation.volatileExposurePct.toFixed(1)}% volatile
-                  </div>
                 </div>
                 <button
                   type="button"
@@ -355,12 +345,12 @@ export function HomeView({
               </div>
               <div className="rw-pastel-foot">
                 <span className="rw-tile-badge">
-                  <Flame size={17} />
+                  <Flame size={18} />
                 </span>
                 <span
                   className="mono"
                   style={{
-                    fontSize: '0.78rem',
+                    fontSize: '0.8rem',
                     fontWeight: 700,
                     color:
                       snapshot.valuation.volatileExposurePct > state.policy.maxVolatileExposurePct
@@ -368,7 +358,7 @@ export function HomeView({
                         : '#15803d',
                   }}
                 >
-                  Cap {state.policy.maxVolatileExposurePct}%
+                  {snapshot.valuation.volatileExposurePct.toFixed(1)}% vol
                 </span>
               </div>
             </div>
@@ -376,14 +366,14 @@ export function HomeView({
         </div>
       </div>
 
-      {/* Optional Expandable Executive Brief */}
+      {/* Expandable Executive Brief */}
       {showBrief && (
         <div className="card-surface stack" style={{ gap: 10 }}>
           <div className="between">
             <strong>{brief.headline}</strong>
             <span className="chip info">Precomputed Brief</span>
           </div>
-          <p style={{ margin: 0, lineHeight: 1.55, fontSize: '0.9rem', color: 'var(--rw-text-secondary)' }}>
+          <p style={{ margin: 0, lineHeight: 1.55, fontSize: '0.88rem', color: 'var(--rw-text-secondary)' }}>
             {brief.summary}
           </p>
           <ul style={{ margin: 0, paddingLeft: 18, color: 'var(--rw-text-secondary)', fontSize: '0.84rem' }}>
@@ -391,45 +381,32 @@ export function HomeView({
               <li key={h}>{h}</li>
             ))}
           </ul>
-          <div className="muted" style={{ fontSize: '0.76rem' }}>{brief.disclaimer}</div>
+          <div className="muted" style={{ fontSize: '0.75rem' }}>{brief.disclaimer}</div>
         </div>
       )}
 
-      {/* Bottom Bento Row: Clean White Table + Dark Guard CTA Card */}
+      {/* Bottom Row: Borderless Clean Table on White Canvas + Stacked Dark Action Card */}
       <div className="rw-bento-bottom">
-        {/* Left: Clean Holdings & Cash-Flow Table */}
+        {/* Left: Clean Borderless Table directly on white canvas */}
         <div className="stack" style={{ gap: 12 }}>
           <div className="between">
-            <div className="row" style={{ gap: 10 }}>
-              <h2 className="rw-section-title" style={{ fontSize: '1.12rem' }}>
-                {ledgerTab === 'holdings' ? 'Treasury Holdings' : 'Upcoming Cash-Flow'}
-              </h2>
-              <span className="muted" style={{ fontSize: '0.8rem' }}>
-                {snapshot.runway.payrollCoveragePaydays !== null
-                  ? `${snapshot.runway.payrollCoveragePaydays.toFixed(1)}× payroll coverage`
-                  : 'Confirmed schedule'}
-              </span>
-            </div>
+            <h2 className="rw-section-title" style={{ fontSize: '1.14rem' }}>
+              {ledgerTab === 'holdings'
+                ? `Volatile exposure is ${snapshot.valuation.volatileExposurePct.toFixed(1)}%`
+                : 'Upcoming cash-flow schedule'}
+            </h2>
 
             <div className="row" style={{ gap: 8 }}>
-              <div className="nav-pills" style={{ padding: 3 }}>
-                <button
-                  type="button"
-                  className={`nav-pill ${ledgerTab === 'holdings' ? 'active' : ''}`}
-                  style={{ padding: '5px 12px', fontSize: '0.78rem' }}
-                  onClick={() => setLedgerTab('holdings')}
-                >
-                  Holdings
-                </button>
-                <button
-                  type="button"
-                  className={`nav-pill ${ledgerTab === 'schedule' ? 'active' : ''}`}
-                  style={{ padding: '5px 12px', fontSize: '0.78rem' }}
-                  onClick={() => setLedgerTab('schedule')}
-                >
-                  Schedule
-                </button>
-              </div>
+              <select
+                className="select"
+                aria-label="Ledger view"
+                value={ledgerTab}
+                onChange={(e) => setLedgerTab(e.target.value as 'holdings' | 'schedule')}
+                style={{ width: 'auto', padding: '6px 12px', borderRadius: 999, fontSize: '0.78rem', fontWeight: 600 }}
+              >
+                <option value="holdings">Holdings</option>
+                <option value="schedule">Schedule</option>
+              </select>
 
               {ledgerTab === 'holdings' && (
                 <select
@@ -437,203 +414,202 @@ export function HomeView({
                   aria-label="Filter holdings bucket"
                   value={bucketFilter}
                   onChange={(e) => setBucketFilter(e.target.value as 'all' | 'stable' | 'volatile')}
-                  style={{ width: 'auto', padding: '6px 12px', borderRadius: 999, fontSize: '0.78rem' }}
+                  style={{ width: 'auto', padding: '6px 12px', borderRadius: 999, fontSize: '0.78rem', fontWeight: 600 }}
                 >
-                  <option value="all">All buckets</option>
+                  <option value="all">All assets</option>
                   <option value="stable">Stable only</option>
                   <option value="volatile">Volatile only</option>
                 </select>
               )}
 
-              <button type="button" className="btn sm" onClick={() => setShowBrief((s) => !s)}>
-                <FileText size={13} /> {showBrief ? 'Hide Brief' : 'Brief'}
+              <button
+                type="button"
+                className="btn sm ghost"
+                onClick={() => setShowBrief((s) => !s)}
+                title="Toggle executive brief"
+              >
+                <FileText size={14} /> Brief
               </button>
-              <button type="button" className="btn sm" onClick={handleExportCsv}>
-                <Download size={13} /> CSV
+              <button
+                type="button"
+                className="btn sm ghost"
+                onClick={handleExportCsv}
+                title="Export CSV report"
+              >
+                <Download size={14} /> CSV
               </button>
             </div>
           </div>
 
-          <div className="card" style={{ padding: '8px 18px' }}>
-            {ledgerTab === 'holdings' ? (
-              <div className="table-wrap">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Asset</th>
-                      <th>Price</th>
-                      <th>Balance</th>
-                      <th>Bucket</th>
-                      <th style={{ textAlign: 'right' }}>Value</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filteredHoldings.map((h) => (
-                      <tr key={h.mint}>
-                        <td>
-                          <div className="row" style={{ gap: 10 }}>
-                            <span
-                              style={{
-                                width: 34,
-                                height: 34,
-                                borderRadius: 10,
-                                background: h.isStablecoin ? '#e3f4e9' : '#ece6fa',
-                                color: '#111318',
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                fontWeight: 800,
-                                fontSize: '0.74rem',
-                              }}
-                            >
-                              {h.symbol.slice(0, 3)}
-                            </span>
-                            <div>
-                              <div style={{ fontWeight: 700 }}>{h.name ?? h.symbol}</div>
-                              <div className="muted" style={{ fontSize: '0.74rem' }}>{h.symbol}</div>
-                            </div>
+          {ledgerTab === 'holdings' ? (
+            <div className="table-wrap">
+              <table className="rw-clean-table">
+                <thead>
+                  <tr>
+                    <th>Name</th>
+                    <th>Price</th>
+                    <th>Balance</th>
+                    <th>Bucket</th>
+                    <th style={{ textAlign: 'right' }}>Value</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredHoldings.map((h) => (
+                    <tr key={h.mint}>
+                      <td>
+                        <div className="row" style={{ gap: 12 }}>
+                          <span className={`rw-asset-icon ${h.isStablecoin ? 'stable' : ''}`}>
+                            {h.symbol.slice(0, 3)}
+                          </span>
+                          <div>
+                            <div style={{ fontWeight: 700, fontSize: '0.9rem' }}>{h.name ?? h.symbol}</div>
+                            <div className="muted" style={{ fontSize: '0.72rem' }}>{h.symbol}</div>
                           </div>
-                        </td>
-                        <td className="mono">
-                          {h.priceUsd !== null ? `$${h.priceUsd.toFixed(2)}` : 'Unpriced'}
-                        </td>
-                        <td className="mono">{h.amount.toLocaleString(undefined, { maximumFractionDigits: 4 })}</td>
-                        <td>
-                          {h.excludedFromLiquid ? (
-                            <span className="chip info">Excluded</span>
-                          ) : h.isStablecoin ? (
-                            <span className="chip healthy">Stable</span>
-                          ) : (
-                            <span className="chip watch">Volatile</span>
-                          )}
-                        </td>
-                        <td className="mono" style={{ textAlign: 'right', fontWeight: 700 }}>
-                          {h.valueUsd !== null
-                            ? `$${h.valueUsd.toLocaleString(undefined, { maximumFractionDigits: 2 })}`
-                            : '—'}
-                        </td>
-                      </tr>
-                    ))}
-                    {filteredHoldings.length === 0 && (
-                      <tr>
-                        <td colSpan={5} className="muted">
-                          No holdings match this filter.
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <div className="table-wrap">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Date</th>
-                      <th>Events</th>
-                      <th style={{ textAlign: 'right' }}>Stable After</th>
+                        </div>
+                      </td>
+                      <td className="mono" style={{ fontWeight: 600 }}>
+                        {h.priceUsd !== null ? `$${h.priceUsd.toFixed(2)}` : 'Unpriced'}
+                      </td>
+                      <td className="mono" style={{ color: '#15803d', fontWeight: 600 }}>
+                        {h.amount.toLocaleString(undefined, { maximumFractionDigits: 4 })}
+                      </td>
+                      <td>
+                        {h.excludedFromLiquid ? (
+                          <span className="chip info">Excluded</span>
+                        ) : h.isStablecoin ? (
+                          <span className="chip healthy">Stable</span>
+                        ) : (
+                          <span className="chip watch">Volatile</span>
+                        )}
+                      </td>
+                      <td className="mono" style={{ textAlign: 'right', fontWeight: 700 }}>
+                        {h.valueUsd !== null
+                          ? `$${h.valueUsd.toLocaleString(undefined, { maximumFractionDigits: 2 })}`
+                          : '—'}
+                      </td>
                     </tr>
-                  </thead>
-                  <tbody>
-                    {upcomingEvents.map((pt) => (
-                      <tr key={pt.dayOffset}>
-                        <td className="mono">
-                          <strong>Day +{pt.dayOffset}</strong>
-                          <div className="muted" style={{ fontSize: '0.74rem' }}>{pt.date}</div>
-                        </td>
-                        <td>
-                          {pt.events.map((ev) => `${ev.name} ($${ev.amountUsd.toLocaleString()})`).join(', ')}
-                        </td>
-                        <td
-                          className="mono"
-                          style={{
-                            textAlign: 'right',
-                            fontWeight: 700,
-                            color: pt.stableBalanceUsd < 0 ? '#b91c1c' : '#15803d',
-                          }}
-                        >
-                          ${pt.stableBalanceUsd.toLocaleString(undefined, { maximumFractionDigits: 0 })}
-                        </td>
-                      </tr>
-                    ))}
-                    {upcomingEvents.length === 0 && (
-                      <tr>
-                        <td colSpan={3} className="muted">
-                          No confirmed obligations in the 90-day horizon.
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
+                  ))}
+                  {filteredHoldings.length === 0 && (
+                    <tr>
+                      <td colSpan={5} className="muted">
+                        No holdings match this filter.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <div className="table-wrap">
+              <table className="rw-clean-table">
+                <thead>
+                  <tr>
+                    <th>Date</th>
+                    <th>Obligations / Inflows</th>
+                    <th style={{ textAlign: 'right' }}>Stable After</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {upcomingEvents.map((pt) => (
+                    <tr key={pt.dayOffset}>
+                      <td className="mono">
+                        <strong>Day +{pt.dayOffset}</strong>
+                        <div className="muted" style={{ fontSize: '0.72rem' }}>{pt.date}</div>
+                      </td>
+                      <td>
+                        {pt.events.map((ev) => `${ev.name} ($${ev.amountUsd.toLocaleString()})`).join(', ')}
+                      </td>
+                      <td
+                        className="mono"
+                        style={{
+                          textAlign: 'right',
+                          fontWeight: 700,
+                          color: pt.stableBalanceUsd < 0 ? '#b91c1c' : '#15803d',
+                        }}
+                      >
+                        ${pt.stableBalanceUsd.toLocaleString(undefined, { maximumFractionDigits: 0 })}
+                      </td>
+                    </tr>
+                  ))}
+                  {upcomingEvents.length === 0 && (
+                    <tr>
+                      <td colSpan={3} className="muted">
+                        No confirmed obligations in the 90-day horizon.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
 
-        {/* Right: Dark High-Contrast Action Card */}
-        <div className="rw-dark-cta">
-          <div style={{ position: 'relative', zIndex: 2 }}>
-            <div style={{ fontSize: '1.35rem', fontWeight: 700, lineHeight: 1.3 }}>
+        {/* Right: Stacked Dark Action Card */}
+        <div className="rw-dark-cta-stack">
+          <div className="rw-dark-cta">
+            <div style={{ position: 'relative', zIndex: 2 }}>
+              <div style={{ fontSize: '1.38rem', fontWeight: 700, lineHeight: 1.32 }}>
+                {topAlert ? (
+                  <>
+                    Fix{' '}
+                    <span className="rw-dark-cta-tag">
+                      {topAlert.severity === 'CRITICAL' ? 'critical' : 'watch'}
+                    </span>{' '}
+                    shortfall with Guard!
+                  </>
+                ) : snapshot.burn.grossBurnMonthlyUsd === 0 ? (
+                  <>
+                    Add <span className="rw-dark-cta-tag">payroll</span> items to start Guard
+                  </>
+                ) : (
+                  <>
+                    Replay <span className="rw-dark-cta-tag">365d</span> crashes in Stress Lab
+                  </>
+                )}
+              </div>
+              <p style={{ margin: '12px 0 0', fontSize: '0.84rem', lineHeight: 1.55, color: '#9ca3af' }}>
+                {topAlert
+                  ? topAlert.message
+                  : snapshot.burn.grossBurnMonthlyUsd === 0
+                    ? 'Scan 120-day Solana SPL history or add recurring payroll to compute shortfalls.'
+                    : `Spendable now: $${snapshot.cashflow.spendableNowUsd.toLocaleString(undefined, { maximumFractionDigits: 0 })} after 30-day float.`}
+              </p>
+            </div>
+
+            <div className="row" style={{ position: 'relative', zIndex: 2 }}>
               {topAlert ? (
-                <>
-                  Fix{' '}
-                  <span className="rw-dark-cta-tag">
-                    {topAlert.severity === 'CRITICAL' ? 'critical' : 'watch'}
-                  </span>{' '}
-                  runway gap with Jupiter Guard!
-                </>
+                <button
+                  type="button"
+                  className="rw-blue-cta-btn"
+                  onClick={() => onFixAlert(topAlert.id)}
+                >
+                  <AlertTriangle size={15} /> Fix Now
+                </button>
               ) : snapshot.burn.grossBurnMonthlyUsd === 0 ? (
-                <>
-                  Add <span className="rw-dark-cta-tag">payroll</span> obligations to activate Guard
-                </>
+                <button
+                  type="button"
+                  className="rw-blue-cta-btn"
+                  onClick={onGoObligations}
+                >
+                  <CalendarClock size={15} /> Set Obligations
+                </button>
               ) : (
-                <>
-                  Stress-test <span className="rw-dark-cta-tag">365d</span> drawdowns anytime
-                </>
+                <button
+                  type="button"
+                  className="rw-blue-cta-btn"
+                  onClick={onGoStress}
+                >
+                  <Coins size={15} /> Stress Lab <ArrowRight size={15} />
+                </button>
               )}
             </div>
-            <p style={{ margin: '10px 0 0', fontSize: '0.84rem', lineHeight: 1.55, color: '#a1a7b5' }}>
-              {topAlert
-                ? topAlert.message
-                : snapshot.burn.grossBurnMonthlyUsd === 0
-                  ? 'Scan 120-day Solana SPL history or add recurring team payroll to compute exact shortfalls.'
-                  : `Spendable now: $${snapshot.cashflow.spendableNowUsd.toLocaleString(undefined, { maximumFractionDigits: 0 })} after 30-day float. All policy thresholds clear.`}
-            </p>
-          </div>
-
-          <div className="row" style={{ position: 'relative', zIndex: 2 }}>
-            {topAlert ? (
-              <button
-                type="button"
-                className="rw-blue-cta-btn"
-                onClick={() => onFixAlert(topAlert.id)}
-              >
-                <AlertTriangle size={15} /> Fix Shortfall Now
-              </button>
-            ) : snapshot.burn.grossBurnMonthlyUsd === 0 ? (
-              <button
-                type="button"
-                className="rw-blue-cta-btn"
-                onClick={onGoObligations}
-              >
-                <CalendarClock size={15} /> Set Obligations
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="rw-blue-cta-btn"
-                onClick={onGoStress}
-              >
-                <Coins size={15} /> Open Stress Lab <ArrowRight size={15} />
-              </button>
-            )}
           </div>
         </div>
       </div>
 
-      <div className="between muted" style={{ fontSize: '0.76rem', paddingTop: 4 }}>
+      <div className="between muted" style={{ fontSize: '0.74rem', paddingTop: 2 }}>
         <span>
-          {attribution.label} · Updated {dataQuality.dataAgeMinutes}m ago
+          {attribution.label} · {dataQuality.dataAgeMinutes}m ago
         </span>
         <span>
           Runway metrics, policy statuses, and swap recommendations are computed by Runway Treasury.
