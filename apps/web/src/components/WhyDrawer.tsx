@@ -91,7 +91,7 @@ export function WhyDrawer({
                 <li key={a}>{a}</li>
               ))}
             </ul>
-            <div style={{ marginTop: 8, fontSize: '0.8rem', color: '#94a3b8' }}>
+            <div style={{ marginTop: 8, fontSize: '0.8rem', color: '#6b7280' }}>
               Metrics and policy status are computed by Runway Treasury, not CoinGecko fields.
             </div>
           </div>
