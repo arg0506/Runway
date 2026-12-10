@@ -1,14 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none" role="img" aria-labelledby="title desc">
-<title id="title">Runway rabbit tech mark</title>
-<desc id="desc">A sleek, angular rabbit insignia formed from two rising ears and a faceted mask.</desc>
-<defs><linearGradient id="platinumRose" x1="134" y1="66" x2="384" y2="439" gradientUnits="userSpaceOnUse"><stop stop-color="#FFFFFF"/><stop offset=".48" stop-color="#F2DFE3"/><stop offset="1" stop-color="#B7B3D6"/></linearGradient></defs>
-<!-- Twin fast, tapered ears -->
-<path d="M155 227 111 95c-5-15 13-26 24-14l101 110M357 227l44-132c5-15-13-26-24-14L276 191" stroke="url(#platinumRose)" stroke-width="25" stroke-linecap="square" stroke-linejoin="bevel"/>
-<!-- Faceted rabbit mask, designed as a compact monogram-like silhouette -->
-<path d="m256 164 48 37 91 20-24 113-115 104-115-104-24-113 91-20 48-37Z" fill="url(#platinumRose)"/>
-<!-- sharp negative-space eyes and central bridge -->
-<path d="m169 245 70 16-45 43-38-10 13-49ZM343 245l-70 16 45 43 38-10-13-49Z" fill="#090A0F"/>
-<path d="m244 291 12-14 12 14-12 50-12-50Z" fill="#090A0F"/>
-<!-- crisp lower cheek cuts -->
-<path d="m211 346 45 28 45-28-45 58-45-58Z" fill="#090A0F"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <rect width="512" height="512" rx="124" fill="#0D0E13"/>
+  <g transform="translate(56 56) scale(0.78)">
+    <path d="M 164 92 H 340 C 386 92 424 130 424 176 C 424 222 386 258 340 258 C 314 258 292 246 274 228 L 184 140 C 170 126 146 128 136 144 C 126 160 130 182 146 196 L 236 276 C 254 294 264 316 264 342 C 264 385 225 420 176 420 C 127 420 88 380 88 330 V 168 C 88 126 122 92 164 92 Z" fill="#FFFFFF"/>
+    <circle cx="362" cy="354" r="62" fill="#FFFFFF"/>
+  </g>
 </svg>

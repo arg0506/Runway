@@ -3,11 +3,11 @@
 import { useId } from 'react';
 
 /**
- * Official Runway rabbit tech mark: two rising tapered ears and a faceted
- * obsidian-cut insignia rendered in pearl-white, blush-rose, and platinum gradient.
+ * Official Runway monogram: geometric curved 'R' ribbon + detached dot.
+ * Supports solid monochrome light/dark variants and an optional elevated badge tile.
  */
 export function RunwayLogo({
-  size = 26,
+  size = 28,
   badge = false,
   variant = 'light',
 }: {
@@ -17,9 +17,9 @@ export function RunwayLogo({
   variant?: 'light' | 'dark';
 }) {
   const uid = useId().replace(/:/g, '');
-  const gradId = `runway-platinum-${uid}`;
-  const mainStroke = variant === 'dark' ? '#111215' : `url(#${gradId})`;
-  const cutoutFill = variant === 'dark' ? '#F5F0DD' : '#090A0F';
+  const gradId = `rw-mono-${uid}`;
+  const badgeBgId = `rw-badge-${uid}`;
+  const fg = variant === 'dark' ? '#0D0E13' : `url(#${gradId})`;
 
   return (
     <svg
@@ -29,66 +29,44 @@ export function RunwayLogo({
       fill="none"
       shapeRendering="geometricPrecision"
       role="img"
-      aria-label="Runway Treasury logo"
+      aria-label="Runway logo"
       style={{ display: 'block', flexShrink: 0 }}
     >
       <defs>
-        <linearGradient
-          id={gradId}
-          x1="134"
-          y1="66"
-          x2="384"
-          y2="439"
-          gradientUnits="userSpaceOnUse"
-        >
-          <stop stopColor="#FFFFFF" />
-          <stop offset="0.48" stopColor="#F2DFE3" />
-          <stop offset="1" stopColor="#B7B3D6" />
+        <linearGradient id={gradId} x1="88" y1="92" x2="424" y2="420" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#FFFFFF" />
+          <stop offset="100%" stopColor="#DCE1FF" />
+        </linearGradient>
+        <linearGradient id={badgeBgId} x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#FFFFFF" />
+          <stop offset="100%" stopColor="#EBF0FF" />
         </linearGradient>
       </defs>
+
       {badge && (
         <rect
           width="512"
           height="512"
           rx="124"
-          fill="#090A0F"
+          fill={variant === 'dark' ? `url(#${badgeBgId})` : '#111216'}
         />
       )}
-      <g transform={badge ? 'translate(41 41) scale(0.84)' : undefined}>
-        {/* Twin fast, tapered ears */}
+
+      <g transform={badge ? 'translate(56 56) scale(0.78)' : 'translate(0 0)'}>
+        {/* Sweeping curved 'R' top bowl & left teardrop stem */}
         <path
-          d="M155 227 111 95c-5-15 13-26 24-14l101 110M357 227l44-132c5-15-13-26-24-14L276 191"
-          stroke={mainStroke}
-          strokeWidth="25"
-          strokeLinecap="square"
-          strokeLinejoin="bevel"
+          d="M 164 92 H 340 C 386 92 424 130 424 176 C 424 222 386 258 340 258 C 314 258 292 246 274 228 L 184 140 C 170 126 146 128 136 144 C 126 160 130 182 146 196 L 236 276 C 254 294 264 316 264 342 C 264 385 225 420 176 420 C 127 420 88 380 88 330 V 168 C 88 126 122 92 164 92 Z"
+          fill={fg}
         />
-        {/* Faceted rabbit mask */}
-        <path
-          d="m256 164 48 37 91 20-24 113-115 104-115-104-24-113 91-20 48-37Z"
-          fill={mainStroke}
-        />
-        {/* Sharp negative-space eyes and central bridge */}
-        <path
-          d="m169 245 70 16-45 43-38-10 13-49ZM343 245l-70 16 45 43 38-10-13-49Z"
-          fill={cutoutFill}
-        />
-        <path
-          d="m244 291 12-14 12 14-12 50-12-50Z"
-          fill={cutoutFill}
-        />
-        {/* Crisp lower cheek cuts */}
-        <path
-          d="m211 346 45 28 45-28-45 58-45-58Z"
-          fill={cutoutFill}
-        />
+        {/* Detached baseline circle */}
+        <circle cx="362" cy="354" r="62" fill={fg} />
       </g>
     </svg>
   );
 }
 
 /**
- * Oversized low-contrast tonal rabbit watermark fading top-to-bottom for the footer monolith.
+ * Oversized low-contrast tonal monogram watermark fading top-to-bottom for dark CTA surfaces.
  */
 export function RunwayWatermark({ size = 210 }: { size?: number }) {
   const uid = useId().replace(/:/g, '');
@@ -103,29 +81,17 @@ export function RunwayWatermark({ size = 210 }: { size?: number }) {
       style={{ display: 'block', pointerEvents: 'none' }}
     >
       <defs>
-        <linearGradient id={gradId} x1="256" y1="60" x2="256" y2="460" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#26272D" />
-          <stop offset="65%" stopColor="#19191D" />
-          <stop offset="100%" stopColor="#101012" />
+        <linearGradient id={gradId} x1="256" y1="80" x2="256" y2="440" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#9AA6FF" stopOpacity="0.16" />
+          <stop offset="65%" stopColor="#6B7AF7" stopOpacity="0.08" />
+          <stop offset="100%" stopColor="#101012" stopOpacity="0" />
         </linearGradient>
       </defs>
       <path
-        d="M155 227 111 95c-5-15 13-26 24-14l101 110M357 227l44-132c5-15-13-26-24-14L276 191"
-        stroke={`url(#${gradId})`}
-        strokeWidth="25"
-        strokeLinecap="square"
-        strokeLinejoin="bevel"
-      />
-      <path
-        d="m256 164 48 37 91 20-24 113-115 104-115-104-24-113 91-20 48-37Z"
+        d="M 164 92 H 340 C 386 92 424 130 424 176 C 424 222 386 258 340 258 C 314 258 292 246 274 228 L 184 140 C 170 126 146 128 136 144 C 126 160 130 182 146 196 L 236 276 C 254 294 264 316 264 342 C 264 385 225 420 176 420 C 127 420 88 380 88 330 V 168 C 88 126 122 92 164 92 Z"
         fill={`url(#${gradId})`}
       />
-      <path
-        d="m169 245 70 16-45 43-38-10 13-49ZM343 245l-70 16 45 43 38-10-13-49Z"
-        fill="#101012"
-      />
-      <path d="m244 291 12-14 12 14-12 50-12-50Z" fill="#101012" />
-      <path d="m211 346 45 28 45-28-45 58-45-58Z" fill="#101012" />
+      <circle cx="362" cy="354" r="62" fill={`url(#${gradId})`} />
     </svg>
   );
 }
@@ -241,6 +207,42 @@ export function CoinGeckoLogo({ size = 40 }: { size?: number }) {
         strokeOpacity="0.88"
       />
     </svg>
+  );
+}
+
+/**
+ * Clickable CoinGecko attribution badge linking to coingecko.com per API attribution guidelines.
+ */
+export function CoinGeckoAttribution({
+  label = 'Data by CoinGecko',
+  url = 'https://www.coingecko.com',
+  suffix,
+  tone = 'light',
+}: {
+  label?: string;
+  url?: string;
+  suffix?: string;
+  tone?: 'light' | 'dark';
+}) {
+  const color = tone === 'dark' ? '#cbd5e1' : '#4b5563';
+  return (
+    <a
+      href={url}
+      target="_blank"
+      rel="noreferrer"
+      style={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: 6,
+        color,
+        textDecoration: 'none',
+        fontWeight: 600,
+      }}
+    >
+      <CoinGeckoLogo size={15} />
+      <span style={{ textDecoration: 'underline', textUnderlineOffset: 2 }}>{label}</span>
+      {suffix && <span style={{ fontWeight: 400, opacity: 0.85 }}>{suffix}</span>}
+    </a>
   );
 }
 

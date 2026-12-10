@@ -4,6 +4,7 @@ import { useState } from 'react';
 import {
   BarChart2,
   Bell,
+  BookOpen,
   Box,
   ChevronDown,
   LayoutGrid,
@@ -13,6 +14,7 @@ import {
   User,
   Wallet,
 } from 'lucide-react';
+import Link from 'next/link';
 import type {
   Frequency,
   Obligation,
@@ -130,7 +132,7 @@ export function DashboardShell({ activeTab }: { activeTab: DashboardTab }) {
           aria-label="Runway Treasury Home"
           onClick={() => navigateTab('landing')}
         >
-          <RunwayLogo size={24} variant="dark" />
+          <RunwayLogo size={40} badge variant="dark" />
         </button>
 
         <nav className="rw-rail-nav" aria-label="Primary navigation">
@@ -202,6 +204,16 @@ export function DashboardShell({ activeTab }: { activeTab: DashboardTab }) {
           </div>
 
           <div className="rw-topbar-actions">
+            <Link
+              href="/docs"
+              className="rw-icon-circle"
+              title="Architecture & Engine Docs"
+              aria-label="Documentation"
+              style={{ textDecoration: 'none', color: 'inherit' }}
+            >
+              <BookOpen size={16} />
+            </Link>
+
             <button
               type="button"
               className="rw-icon-circle"
@@ -307,6 +319,25 @@ export function DashboardShell({ activeTab }: { activeTab: DashboardTab }) {
             </div>
           </div>
         </header>
+
+        {/* Periwinkle Telemetry Strip bridging landing brand identity */}
+        <div className="rw-telemetry-strip" aria-label="Treasury policy status">
+          <div className="rw-telemetry-group">
+            <span className={`rw-telemetry-dot ${state.snapshot.policyStatus === 'HEALTHY' ? 'healthy' : 'warn'}`} />
+            <span className="rw-telemetry-kicker">
+              POLICY: <strong>{state.snapshot.policyStatus.replace('_', ' ')}</strong>
+            </span>
+          </div>
+          <div className="rw-telemetry-items">
+            <span>STABLE: <strong>{state.snapshot.runway.stableDays !== null ? `${state.snapshot.runway.stableDays.toFixed(1)}d` : '—'}</strong></span>
+            <span>·</span>
+            <span>SPENDABLE: <strong>${Math.round(state.snapshot.cashflow.spendableNowUsd).toLocaleString()}</strong></span>
+            <span>·</span>
+            <span>CAP: <strong>{state.policy.maxVolatileExposurePct}% VOL</strong></span>
+            <span>·</span>
+            <span>SLIPPAGE: <strong>{state.policy.maxSwapSlippageBps} BPS</strong></span>
+          </div>
+        </div>
 
         {error && (
           <div className="card-surface" style={{ borderColor: '#fecaca', background: '#fef2f2', color: '#b91c1c' }}>

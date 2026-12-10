@@ -10,6 +10,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import type { ApiAlertRecord, AuthSession } from '../lib/types.ts';
+import { RunwayWatermark } from '../components/BrandLogo.tsx';
 
 export function GuardView({
   session,
@@ -73,7 +74,7 @@ export function GuardView({
                   className={`between alert-rail ${a.severity === 'CRITICAL' ? '' : 'warning'}`}
                   style={{ padding: '16px 18px', borderRadius: 16 }}
                 >
-                  <div style={{ maxWidth: '68%' }}>
+                  <div className="rw-alert-body">
                     <div className="row" style={{ gap: 8 }}>
                       <span
                         className="rw-tile-badge"
@@ -130,6 +131,9 @@ export function GuardView({
         {/* Dark Rebalance Action Card */}
         <div className="rw-dark-cta-stack">
           <div className="rw-dark-cta">
+            <span className="rw-dark-watermark" aria-hidden="true">
+              <RunwayWatermark size={148} />
+            </span>
             <div style={{ position: 'relative', zIndex: 2 }}>
               <div style={{ fontSize: '1.3rem', fontWeight: 700, lineHeight: 1.3 }}>
                 Auto-sized <span className="rw-dark-cta-tag">Jupiter</span> rebalance &amp; payouts

@@ -88,7 +88,7 @@ const TreasuryContext = createContext<TreasuryContextValue | null>(null);
 export function TreasuryProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
-  const { publicKey, signMessage, connected, disconnect, wallet } = useWallet();
+  const { publicKey, signMessage, connected, disconnect, select, wallet } = useWallet();
 
   const [session, setSession] = useState<AuthSession | null>(null);
   const [connectInitialTab, setConnectInitialTab] = useState<EntryTab>('wallet');
@@ -200,6 +200,10 @@ export function TreasuryProvider({ children }: { children: React.ReactNode }) {
     const watchParam = params.get('watch');
     if (watchParam) {
       void handleStartWatch(watchParam);
+    } else if (params.get('sample') === '1') {
+      handleStartSample();
+    } else if (params.get('tab') === 'watch') {
+      setConnectInitialTab('watch');
     }
     if (window.location.pathname === '/guard') {
       const alertId = params.get('alert') ?? undefined;
@@ -208,6 +212,34 @@ export function TreasuryProvider({ children }: { children: React.ReactNode }) {
       }
     }
   }, []);
+
+  const formatWalletError = (err: unknown): string => {
+    const rawMsg =
+      err instanceof Error
+        ? err.message || err.name
+        : typeof err === 'string'
+          ? err
+          : err && typeof err === 'object' && 'message' in err && typeof (err as { message?: unknown }).message === 'string'
+            ? (err as { message: string }).message
+            : 'Wallet sign-in failed';
+    const lower = rawMsg.toLowerCase();
+    if (
+      lower.includes('reject') ||
+      lower.includes('declined') ||
+      lower.includes('cancel') ||
+      lower.includes('closed') ||
+      lower.includes('4001')
+    ) {
+      return 'Wallet request was rejected or closed. Approve the connection and signature in your wallet, or try Watch-only mode.';
+    }
+    if (lower.includes('notready') || lower.includes('not ready')) {
+      return 'Wallet extension is not ready. Unlock or refresh your wallet extension and try again.';
+    }
+    if (lower.includes('failed to fetch') || lower.includes('networkerror') || lower.includes('load failed')) {
+      return 'Unable to reach the Runway API server. Ensure the API server is running and allows this origin.';
+    }
+    return rawMsg || 'Wallet sign-in failed';
+  };
 
   const handleConnectOwner = async (adapterOverride?: Adapter) => {
     setError(null);
@@ -218,11 +250,23 @@ export function TreasuryProvider({ children }: { children: React.ReactNode }) {
         throw new Error('Select an installed Solana wallet first.');
       }
 
-      if (!adapter.connected) {
+      if (wallet?.adapter && wallet.adapter !== adapter && wallet.adapter.connected) {
+        try {
+          await wallet.adapter.disconnect();
+        } catch {
+          // ignore disconnect errors from a previously selected wallet
+        }
+      }
+
+      if (wallet?.adapter !== adapter) {
+        select(adapter.name);
+      }
+
+      if (!adapter.connected || !adapter.publicKey) {
         await adapter.connect();
       }
 
-      const activePubkey = adapter.publicKey ?? publicKey;
+      const activePubkey = adapter.publicKey ?? (wallet?.adapter === adapter ? publicKey : null);
       if (!activePubkey) {
         throw new Error('Wallet connected, but did not provide a public key. Try reconnecting.');
       }
@@ -231,7 +275,9 @@ export function TreasuryProvider({ children }: { children: React.ReactNode }) {
       const signFn =
         typeof signerAdapter.signMessage === 'function'
           ? signerAdapter.signMessage.bind(signerAdapter)
-          : signMessage;
+          : wallet?.adapter === adapter
+            ? signMessage
+            : undefined;
 
       if (!signFn) {
         throw new Error(
@@ -255,12 +301,7 @@ export function TreasuryProvider({ children }: { children: React.ReactNode }) {
       await refreshLiveState(nextSession);
       navigateTab(pathname === '/guard' ? 'guard' : 'overview');
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Wallet sign-in failed';
-      if (msg.toLowerCase().includes('reject') || msg.toLowerCase().includes('declined')) {
-        setError('Wallet request was rejected. Approve the connection and signature in your wallet, or try Watch-only mode.');
-      } else {
-        setError(msg);
-      }
+      setError(formatWalletError(err));
     } finally {
       setBusy(false);
     }
@@ -308,7 +349,16 @@ export function TreasuryProvider({ children }: { children: React.ReactNode }) {
       expiresAt: null,
     });
     setState(computeSampleState(initial, 90, false));
-    navigateTab(pathname === '/guard' ? 'guard' : 'overview');
+    if (
+      pathname === '/guard' ||
+      pathname === '/stress' ||
+      pathname === '/obligations' ||
+      pathname === '/overview'
+    ) {
+      navigateTab(pathname.slice(1) as ViewTab);
+    } else {
+      navigateTab('overview');
+    }
   };
 
   const handleDisconnect = () => {
@@ -317,7 +367,9 @@ export function TreasuryProvider({ children }: { children: React.ReactNode }) {
     setSettingsOpen(false);
     navigateTab('connect');
     if (connected) {
-      void disconnect();
+      void disconnect().catch(() => {
+        // ignore adapter disconnect errors during sign-out
+      });
     }
   };
 

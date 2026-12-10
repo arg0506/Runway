@@ -3,6 +3,8 @@
 import { useState } from 'react';
 import { History, SlidersHorizontal, TrendingDown } from 'lucide-react';
 import type { StressScenario } from '@runway/engine';
+import { AssetLogo } from '../components/AssetLogo.tsx';
+import { CoinGeckoAttribution, RunwayWatermark } from '../components/BrandLogo.tsx';
 import { ProjectionChart } from '../components/ProjectionChart.tsx';
 import type { TreasuryAppState } from '../lib/types.ts';
 
@@ -63,7 +65,10 @@ export function StressView({
 
             <div className="stack" style={{ gap: 8 }}>
               <div className="between" style={{ fontSize: '0.82rem' }}>
-                <span className="muted">SOL Drawdown</span>
+                <span className="muted row" style={{ gap: 6 }}>
+                  <AssetLogo symbol="SOL" size={17} />
+                  <span>SOL Drawdown</span>
+                </span>
                 <span className="mono" style={{ fontWeight: 700 }}>
                   −{scenario.solDrawdownPct}%
                 </span>
@@ -167,9 +172,22 @@ export function StressView({
           {/* Dark Historical Replay Card */}
           <div className="rw-dark-cta-stack">
             <div className="rw-dark-cta" style={{ minHeight: 190, padding: 22 }}>
+              <span className="rw-dark-watermark" aria-hidden="true">
+                <RunwayWatermark size={132} />
+              </span>
               <div style={{ position: 'relative', zIndex: 2 }}>
-                <div style={{ fontSize: '1.08rem', fontWeight: 700 }}>
-                  365d <span className="rw-dark-cta-tag">CoinGecko</span> Crash Replay
+                <div style={{ fontSize: '1.08rem', fontWeight: 700, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
+                  <span>365d</span>
+                  <a
+                    href="https://www.coingecko.com"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="rw-dark-cta-tag"
+                    style={{ textDecoration: 'none', gap: 5 }}
+                  >
+                    <span>CoinGecko</span>
+                  </a>
+                  <span>Crash Replay</span>
                 </div>
 
                 {state.replayResult ? (
@@ -209,9 +227,12 @@ export function StressView({
                         <span className="mono">−{w.worstDrawdownPct.toFixed(1)}%</span>
                       </button>
                     ))}
-                    <div style={{ fontSize: '0.72rem', color: '#9ca3af', lineHeight: 1.45, marginTop: 4 }}>
+                  <div style={{ fontSize: '0.72rem', color: '#9ca3af', lineHeight: 1.45, marginTop: 4 }}>
                       30d 95% parametric: {state.replayResult.parametric30d.horizon95MovePct.d30.toFixed(1)}%.{' '}
                       {state.replayResult.disclaimer}
+                    </div>
+                    <div style={{ fontSize: '0.72rem', marginTop: 4 }}>
+                      <CoinGeckoAttribution label="Data by CoinGecko" tone="dark" />
                     </div>
                   </div>
                 ) : (
@@ -222,6 +243,9 @@ export function StressView({
                     <button type="button" className="rw-blue-cta-btn" onClick={onLoadReplay}>
                       <History size={15} /> Load 365d Replay
                     </button>
+                    <div style={{ fontSize: '0.72rem', marginTop: 12 }}>
+                      <CoinGeckoAttribution label="Data by CoinGecko" tone="dark" />
+                    </div>
                   </>
                 )}
               </div>

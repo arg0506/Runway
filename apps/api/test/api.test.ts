@@ -16,6 +16,25 @@ function makeWallet() {
   };
 }
 
+async function ownerHeaders(
+  app: ReturnType<typeof createApp>,
+  wallet: ReturnType<typeof makeWallet>,
+): Promise<{ authorization: string }> {
+  const nonceRes = await app.inject({
+    method: 'POST',
+    url: '/api/v1/auth/nonce',
+    body: { address: wallet.address },
+  });
+  const { message } = nonceRes.json();
+  const verifyRes = await app.inject({
+    method: 'POST',
+    url: '/api/v1/auth/verify',
+    body: { address: wallet.address, message, signature: wallet.sign(message) },
+  });
+  assert.equal(verifyRes.statusCode, 200);
+  return { authorization: `Bearer ${verifyRes.json().session_token}` };
+}
+
 describe('Core API integration (CoinGecko proxy, detection, runway, stress, swap, delete)', () => {
   const baseConfig = {
     port: 0,
@@ -454,8 +473,7 @@ describe('Core API integration (CoinGecko proxy, detection, runway, stress, swap
     };
 
     const app = createApp(baseConfig, { fetchImpl: p1Fetch });
-    const watchRes = await app.inject({ method: 'POST', url: '/api/v1/auth/watch', body: { address: wallet.address } });
-    const headers = { authorization: `Bearer ${watchRes.json().session_token}` };
+    const headers = await ownerHeaders(app, wallet);
 
     // Detect both obligation and revenue
     const detectRes = await app.inject({ method: 'POST', url: '/api/v1/detect/refresh', headers });

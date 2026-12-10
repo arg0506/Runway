@@ -6,6 +6,7 @@ import { useConnection, useWallet } from '@solana/wallet-adapter-react';
 import { ArrowRightLeft, Check, CheckCircle2, Copy, RefreshCw, ShieldCheck, X } from 'lucide-react';
 import { runwayApi } from '../lib/api.ts';
 import type { AuthSession, SwapQuoteResponse } from '../lib/types.ts';
+import { AssetLogo } from './AssetLogo.tsx';
 
 function base64ToUint8Array(b64: string): Uint8Array {
   const bin = window.atob(b64);
@@ -152,24 +153,30 @@ export function FixDrawer({
           <>
             <div className="card-surface">
               <div className="between">
-                <div>
-                  <div className="muted" style={{ fontSize: '0.8rem' }}>
-                    Sell ({quote.sell_asset})
+                <div className="row" style={{ gap: 12 }}>
+                  <AssetLogo symbol={quote.sell_asset} size={32} className="rw-asset-logo-ring" />
+                  <div>
+                    <div className="muted" style={{ fontSize: '0.8rem' }}>
+                      Sell ({quote.sell_asset})
+                    </div>
+                    <div className="kpi-value" style={{ fontSize: '1.5rem' }}>
+                      {quote.sell_amount} {quote.sell_asset}
+                    </div>
+                    <div className="muted">≈ ${Number(quote.sell_usd).toLocaleString()}</div>
                   </div>
-                  <div className="kpi-value" style={{ fontSize: '1.5rem' }}>
-                    {quote.sell_amount} {quote.sell_asset}
-                  </div>
-                  <div className="muted">≈ ${Number(quote.sell_usd).toLocaleString()}</div>
                 </div>
                 <ArrowRightLeft size={22} color="#15803d" />
-                <div style={{ textAlign: 'right' }}>
-                  <div className="muted" style={{ fontSize: '0.8rem' }}>
-                    Min received ({quote.buy_asset})
+                <div className="row" style={{ gap: 12, flexDirection: 'row-reverse', textAlign: 'right' }}>
+                  <AssetLogo symbol={quote.buy_asset} size={32} className="rw-asset-logo-ring" />
+                  <div>
+                    <div className="muted" style={{ fontSize: '0.8rem' }}>
+                      Min received ({quote.buy_asset})
+                    </div>
+                    <div className="kpi-value" style={{ fontSize: '1.5rem', color: '#15803d' }}>
+                      {Number(quote.min_out).toLocaleString()} {quote.buy_asset}
+                    </div>
+                    <div className="muted">Expected: {Number(quote.expected_out).toLocaleString()}</div>
                   </div>
-                  <div className="kpi-value" style={{ fontSize: '1.5rem', color: '#15803d' }}>
-                    {Number(quote.min_out).toLocaleString()} {quote.buy_asset}
-                  </div>
-                  <div className="muted">Expected: {Number(quote.expected_out).toLocaleString()}</div>
                 </div>
               </div>
               <div className="row muted" style={{ marginTop: 12, fontSize: '0.82rem' }}>

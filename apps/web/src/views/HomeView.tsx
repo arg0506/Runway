@@ -19,6 +19,8 @@ import {
   buildTreasuryReportCsv,
   DAYS_PER_MONTH,
 } from '@runway/engine';
+import { AssetLogo } from '../components/AssetLogo.tsx';
+import { CoinGeckoAttribution, RunwayWatermark } from '../components/BrandLogo.tsx';
 import { ProjectionChart } from '../components/ProjectionChart.tsx';
 import type { TreasuryAppState, WhyExplanation } from '../lib/types.ts';
 
@@ -178,12 +180,13 @@ export function HomeView({
           <div className="rw-portfolio-card">
             <div className="between" style={{ alignItems: 'flex-start' }}>
               <div>
+                <div className="rw-card-kicker">LIQUID TREASURY BALANCE</div>
                 <div className="rw-hero-figure">
                   ${totalWhole}
                   <span className="rw-hero-cents">.{totalCents}</span>
                 </div>
                 <div className="muted" style={{ fontSize: '0.82rem', marginTop: 4 }}>
-                  Treasury balance
+                  Allow-listed USDC &amp; volatile market reserves
                 </div>
               </div>
               <button
@@ -206,28 +209,21 @@ export function HomeView({
               compact
             />
 
-            <div className="between" style={{ paddingTop: 2 }}>
-              <div className="row" style={{ gap: 2 }}>
+            <div className="between" style={{ paddingTop: 4 }}>
+              <div className="rw-horizon-pills" role="group" aria-label="Projection horizon">
                 {([7, 30, 90] as const).map((h) => (
                   <button
                     key={h}
                     type="button"
+                    aria-pressed={horizonDays === h}
+                    className={`rw-horizon-pill ${horizonDays === h ? 'active' : ''}`}
                     onClick={() => setHorizonDays(h)}
-                    style={{
-                      border: 'none',
-                      background: 'transparent',
-                      color: horizonDays === h ? '#111318' : '#7b8394',
-                      fontWeight: horizonDays === h ? 800 : 500,
-                      fontSize: '0.75rem',
-                      padding: '4px 8px',
-                      cursor: 'pointer',
-                    }}
                   >
                     {h}D
                   </button>
                 ))}
               </div>
-              <span className="mono muted" style={{ fontSize: '0.74rem' }}>
+              <span className="rw-shortfall-pill mono">
                 {snapshot.cashflow.stableUnderfundedDay !== null
                   ? `Day +${snapshot.cashflow.stableUnderfundedDay} shortfall`
                   : 'Funded >90d'}
@@ -257,13 +253,20 @@ export function HomeView({
             <div className="rw-pastel-card lavender">
               <div className="between" style={{ alignItems: 'flex-start' }}>
                 <div>
+                  <div className="rw-card-kicker">STABLE COVERAGE</div>
                   <div className="rw-pastel-val">
                     {snapshot.runway.stableDays !== null
                       ? `${snapshot.runway.stableDays.toFixed(1)} days`
                       : '—'}
                   </div>
-                  <div className="rw-pastel-sub">
-                    ${snapshot.valuation.stableUsd.toLocaleString(undefined, { maximumFractionDigits: 0 })} USDC
+                  <div className="rw-pastel-sub row" style={{ gap: 6 }}>
+                    <span>
+                      ${snapshot.valuation.stableUsd.toLocaleString(undefined, { maximumFractionDigits: 0 })}
+                    </span>
+                    <span className="row" style={{ gap: 4 }}>
+                      <AssetLogo symbol="USDC" size={15} />
+                      <span>USDC</span>
+                    </span>
                   </div>
                 </div>
                 <button
@@ -302,6 +305,7 @@ export function HomeView({
             <div className="rw-pastel-card mint">
               <div className="between" style={{ alignItems: 'flex-start' }}>
                 <div>
+                  <div className="rw-card-kicker">MARKET RUNWAY</div>
                   <div className="rw-pastel-val">
                     {snapshot.runway.marketDays !== null
                       ? `${snapshot.runway.marketDays.toFixed(1)} days`
@@ -336,6 +340,7 @@ export function HomeView({
             <div className="rw-pastel-card cream">
               <div className="between" style={{ alignItems: 'flex-start' }}>
                 <div>
+                  <div className="rw-card-kicker">MONTHLY BURN</div>
                   <div className="rw-pastel-val">
                     ${Math.round(snapshot.burn.grossBurnMonthlyUsd).toLocaleString()}
                   </div>
@@ -465,21 +470,13 @@ export function HomeView({
                     <tr key={h.mint}>
                       <td>
                         <div className="row" style={{ gap: 12 }}>
-                          <span
-                            className={`rw-asset-icon ${
-                              h.symbol.toUpperCase() === 'USDC'
-                                ? 'usdc'
-                                : h.symbol.toUpperCase() === 'USDT'
-                                  ? 'usdt'
-                                  : h.symbol.toUpperCase() === 'SOL' || h.symbol.toUpperCase() === 'WSOL'
-                                    ? 'sol'
-                                    : h.isStablecoin
-                                      ? 'stable'
-                                      : ''
-                            }`}
-                          >
-                            {h.symbol.slice(0, 4)}
-                          </span>
+                          <AssetLogo
+                            symbol={h.symbol}
+                            mint={h.mint}
+                            {...(h.logoUrl ? { logoUrl: h.logoUrl } : {})}
+                            size={38}
+                            className="rw-asset-logo-ring"
+                          />
                           <div>
                             <div style={{ fontWeight: 700, fontSize: '0.9rem' }}>{h.name ?? h.symbol}</div>
                             <div className="muted" style={{ fontSize: '0.72rem' }}>{h.symbol}</div>
@@ -566,6 +563,9 @@ export function HomeView({
         {/* Right: Stacked Dark Action Card */}
         <div className="rw-dark-cta-stack">
           <div className="rw-dark-cta">
+            <span className="rw-dark-watermark" aria-hidden="true">
+              <RunwayWatermark size={148} />
+            </span>
             <div style={{ position: 'relative', zIndex: 2 }}>
               <div style={{ fontSize: '1.38rem', fontWeight: 700, lineHeight: 1.32 }}>
                 {topAlert ? (
@@ -627,9 +627,11 @@ export function HomeView({
       </div>
 
       <div className="between muted" style={{ fontSize: '0.74rem', paddingTop: 2 }}>
-        <span>
-          {attribution.label} · {dataQuality.dataAgeMinutes}m ago
-        </span>
+        <CoinGeckoAttribution
+          label={attribution.label}
+          {...(attribution.url ? { url: attribution.url } : {})}
+          suffix={`· ${dataQuality.dataAgeMinutes}m ago`}
+        />
         <span>
           Runway metrics, policy statuses, and swap recommendations are computed by Runway Treasury.
         </span>

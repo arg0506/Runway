@@ -3,6 +3,7 @@
 import { useEffect } from 'react';
 import { X } from 'lucide-react';
 import type { WhyExplanation } from '../lib/types.ts';
+import { CoinGeckoAttribution } from './BrandLogo.tsx';
 
 export function WhyDrawer({
   explanation,
@@ -91,8 +92,11 @@ export function WhyDrawer({
                 <li key={a}>{a}</li>
               ))}
             </ul>
-            <div style={{ marginTop: 8, fontSize: '0.8rem', color: '#6b7280' }}>
+            <div style={{ marginTop: 8, fontSize: '0.8rem', color: '#4b5563' }}>
               Metrics and policy status are computed by Runway Treasury, not CoinGecko fields.
+            </div>
+            <div style={{ marginTop: 10, fontSize: '0.76rem' }}>
+              <CoinGeckoAttribution label="Data by CoinGecko" />
             </div>
           </div>
         </div>

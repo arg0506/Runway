@@ -143,6 +143,54 @@ describe('Auth & Security (§13, §18)', () => {
     assert.equal(payRes.statusCode, 403);
   });
 
+  it('rejects watch tokens on every mutating endpoint', async () => {
+    const app = createApp(testConfig);
+    const kp = generateSolanaKeypair();
+
+    const watchRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/watch',
+      body: { address: kp.address },
+    });
+    assert.equal(watchRes.statusCode, 200);
+    const headers = { authorization: `Bearer ${watchRes.json().session_token}` };
+
+    const calls = [
+      { method: 'POST', url: '/api/v1/detect/refresh' },
+      { method: 'POST', url: '/api/v1/obligations', body: { name: 'x', amount_usd: 1 } },
+      { method: 'POST', url: '/api/v1/obligations/anything/confirm', body: {} },
+      { method: 'PUT', url: '/api/v1/obligations/anything', body: { amount_usd: 1 } },
+      { method: 'DELETE', url: '/api/v1/obligations/anything' },
+      { method: 'POST', url: '/api/v1/revenues', body: { name: 'x', monthly_amount_usd: 1 } },
+      { method: 'POST', url: '/api/v1/revenues/anything/confirm', body: {} },
+      { method: 'PUT', url: '/api/v1/revenues/anything', body: { monthly_amount_usd: 1 } },
+      { method: 'DELETE', url: '/api/v1/revenues/anything' },
+      { method: 'POST', url: '/api/v1/alerts/anything/dismiss' },
+      { method: 'PUT', url: '/api/v1/policy', body: { maxVolatileExposurePct: 99 } },
+      {
+        method: 'POST',
+        url: '/api/v1/subscriptions/push',
+        body: { endpoint: 'https://evil.example/push', keys: { p256dh: 'x', auth: 'y' } },
+      },
+      { method: 'DELETE', url: '/api/v1/subscriptions/push/anything' },
+      {
+        method: 'PUT',
+        url: '/api/v1/subscriptions/webhook',
+        body: { webhook_url: 'https://evil.example' },
+      },
+      { method: 'DELETE', url: '/api/v1/account' },
+    ] as const;
+
+    for (const call of calls) {
+      const res = await app.inject({ ...call, headers });
+      assert.equal(
+        res.statusCode,
+        403,
+        `${call.method} ${call.url} must reject a watch token`,
+      );
+    }
+  });
+
   it('accepts valid 32-byte Solana addresses with leading 1s in watch mode', async () => {
     const app = createApp(testConfig);
     const systemAddr = '11111111111111111111111111111111';

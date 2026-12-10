@@ -101,6 +101,8 @@ export class CoinGeckoClient {
           const mint = rawMint === NATIVE_SOL_ADDRESS ? WRAPPED_SOL_MINT : rawMint;
           const symbol = String(attrs['symbol'] ?? (mint === WRAPPED_SOL_MINT ? 'SOL' : 'UNKNOWN'));
           const name = attrs['name'] ? String(attrs['name']) : undefined;
+          const rawLogo = attrs['image_url'] ?? attrs['logo_url'] ?? attrs['image'];
+          const logoUrl = typeof rawLogo === 'string' && rawLogo.startsWith('http') ? rawLogo : undefined;
           const amount = Number(attrs['amount'] ?? 0);
           const rawPrice = attrs['price_usd'];
           const priceUsd =
@@ -113,6 +115,7 @@ export class CoinGeckoClient {
             mint,
             symbol,
             ...(name ? { name } : {}),
+            ...(logoUrl ? { logoUrl } : {}),
             amount: Number.isFinite(amount) ? amount : 0,
             priceUsd: priceUsd !== null && Number.isFinite(priceUsd) ? priceUsd : null,
             isStablecoin,
