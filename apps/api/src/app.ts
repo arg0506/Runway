@@ -1,9 +1,12 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { lookup } from 'node:dns/promises';
+import { isIP } from 'node:net';
 import {
   analyzeTreasury,
   computeHistoricalReplay,
   computeSwapSizing,
   createSampleTreasuryInput,
+  DEFAULT_POLICY,
   detectRecurringFlows,
   runStressTest,
   USDC_MINT,
@@ -35,6 +38,8 @@ import { SolanaRpcClient } from './solana.ts';
 
 export interface AppDependencies {
   fetchImpl?: typeof fetch;
+  /** Injectable DNS resolver (tests can supply a fixed answer). */
+  resolveHost?: (hostname: string) => Promise<string[]>;
 }
 
 export interface InjectRequest {
@@ -59,6 +64,76 @@ class HttpError extends Error {
     super(message);
     this.statusCode = statusCode;
     this.code = code;
+  }
+}
+
+function isPrivateIp(address: string): boolean {
+  const version = isIP(address);
+  if (version === 4) {
+    const [a, b] = address.split('.').map(Number);
+    return (
+      a === 0 ||
+      a === 10 ||
+      a === 127 ||
+      (a === 169 && b === 254) ||
+      (a === 172 && b! >= 16 && b! <= 31) ||
+      (a === 192 && b === 168) ||
+      (a === 100 && b! >= 64 && b! <= 127)
+    );
+  }
+  if (version === 6) {
+    const lower = address.toLowerCase();
+    if (lower === '::' || lower === '::1') return true;
+    if (lower.startsWith('fc') || lower.startsWith('fd')) return true;
+    if (/^fe[89ab]/.test(lower)) return true;
+    if (lower.startsWith('::ffff:')) return isPrivateIp(lower.slice(7));
+    return false;
+  }
+  return true;
+}
+
+async function assertSafeWebhookUrl(
+  rawUrl: string,
+  allowedHosts: string[],
+  resolveHost: (hostname: string) => Promise<string[]>,
+): Promise<void> {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    throw new HttpError(400, 'INVALID_URL', 'Webhook URL must be valid.');
+  }
+  if (parsed.protocol !== 'https:') {
+    throw new HttpError(400, 'INSECURE_URL', 'Webhook URL must use HTTPS.');
+  }
+
+  const hostname = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  if (
+    hostname === 'localhost' ||
+    hostname.endsWith('.localhost') ||
+    hostname.endsWith('.local')
+  ) {
+    throw new HttpError(400, 'PRIVATE_ADDRESS', 'Webhook must not target localhost or a local domain.');
+  }
+  if (allowedHosts.length > 0 && !allowedHosts.includes(hostname)) {
+    throw new HttpError(400, 'HOST_NOT_ALLOWED', 'Webhook host is not allow-listed.');
+  }
+  if (isIP(hostname) !== 0 && isPrivateIp(hostname)) {
+    throw new HttpError(400, 'PRIVATE_ADDRESS', 'Webhook must not target a private address.');
+  }
+
+  let addresses: string[];
+  try {
+    addresses = await resolveHost(hostname);
+  } catch {
+    throw new HttpError(400, 'UNRESOLVABLE_HOST', 'Webhook host could not be resolved.');
+  }
+  if (addresses.length === 0 || addresses.some(isPrivateIp)) {
+    throw new HttpError(
+      400,
+      'PRIVATE_ADDRESS',
+      'Webhook must not resolve to a private address.',
+    );
   }
 }
 
@@ -90,6 +165,12 @@ function parseNonceFromMessage(message: string): string | null {
 export function createApp(config: AppConfig, deps: AppDependencies = {}) {
   const db = new AppDatabase(config.databaseUrl);
   const fetchImpl = deps.fetchImpl ?? fetch;
+  const resolveHost =
+    deps.resolveHost ??
+    (async (hostname: string) => {
+      const rows = await lookup(hostname, { all: true });
+      return rows.map((row) => row.address);
+    });
   const coingecko = new CoinGeckoClient(config, fetchImpl);
   const solanaRpc = new SolanaRpcClient(config, fetchImpl);
   const jupiter = new JupiterClient(config, fetchImpl);
@@ -130,6 +211,26 @@ export function createApp(config: AppConfig, deps: AppDependencies = {}) {
       );
     }
     return claims;
+  }
+
+  /**
+   * Private treasury inputs (manually entered obligations/revenues and policy).
+   * Watch sessions get a public preview only: live holdings + default policy,
+   * never another wallet's stored data.
+   */
+  function storedTreasuryInput(claims: SessionClaims): {
+    obligations: Obligation[];
+    revenues: RevenueStream[];
+    policy: PolicyConfig;
+  } {
+    if (claims.mode === 'watch') {
+      return { obligations: [], revenues: [], policy: DEFAULT_POLICY };
+    }
+    return {
+      obligations: db.listObligations(claims.sub),
+      revenues: db.listRevenues(claims.sub),
+      policy: db.getPolicy(claims.sub),
+    };
   }
 
   async function dispatch(req: {
@@ -304,13 +405,10 @@ export function createApp(config: AppConfig, deps: AppDependencies = {}) {
         const { holdings, dataQuality, attribution } = await coingecko.getWalletHoldings(
           claims.sub,
         );
-        const policy = db.getPolicy(claims.sub);
         const snapshot = analyzeTreasury({
           asOfDate: new Date().toISOString().slice(0, 10),
           holdings,
-          obligations: db.listObligations(claims.sub),
-          revenues: db.listRevenues(claims.sub),
-          policy,
+          ...storedTreasuryInput(claims),
           dataAgeMinutes: dataQuality.dataAgeMinutes,
         });
         return {
@@ -340,9 +438,7 @@ export function createApp(config: AppConfig, deps: AppDependencies = {}) {
         const snapshot = analyzeTreasury({
           asOfDate: new Date().toISOString().slice(0, 10),
           holdings,
-          obligations: db.listObligations(claims.sub),
-          revenues: db.listRevenues(claims.sub),
-          policy: db.getPolicy(claims.sub),
+          ...storedTreasuryInput(claims),
           horizonDays,
           includeExpectedRevenue: includeRevenue,
           dataAgeMinutes: dataQuality.dataAgeMinutes,
@@ -376,9 +472,7 @@ export function createApp(config: AppConfig, deps: AppDependencies = {}) {
           {
             asOfDate: new Date().toISOString().slice(0, 10),
             holdings,
-            obligations: db.listObligations(claims.sub),
-            revenues: db.listRevenues(claims.sub),
-            policy: db.getPolicy(claims.sub),
+            ...storedTreasuryInput(claims),
             dataAgeMinutes: dataQuality.dataAgeMinutes,
           },
           scenario,
@@ -502,7 +596,7 @@ export function createApp(config: AppConfig, deps: AppDependencies = {}) {
       }
 
       if (method === 'GET' && pathname === '/api/v1/obligations') {
-        const claims = requireAuth(req.headers);
+        const claims = requireAuth(req.headers, 'owner');
         return {
           statusCode: 200,
           headers: responseHeaders,
@@ -673,7 +767,7 @@ export function createApp(config: AppConfig, deps: AppDependencies = {}) {
 
       // ---- ALERTS ----
       if (method === 'GET' && pathname === '/api/v1/alerts') {
-        const claims = requireAuth(req.headers);
+        const claims = requireAuth(req.headers, 'owner');
         const { alerts } = await syncWalletAlerts({
           walletAddress: claims.sub,
           db,
@@ -701,10 +795,7 @@ export function createApp(config: AppConfig, deps: AppDependencies = {}) {
 
       // ---- POLICY & PUSH SUBSCRIPTIONS ----
       if (pathname === '/api/v1/policy' && (method === 'GET' || method === 'PUT')) {
-        const claims =
-          method === 'PUT'
-            ? requireAuth(req.headers, 'owner')
-            : requireAuth(req.headers);
+        const claims = requireAuth(req.headers, 'owner');
         if (method === 'GET') {
           return {
             statusCode: 200,
@@ -762,34 +853,31 @@ export function createApp(config: AppConfig, deps: AppDependencies = {}) {
       }
 
       if (pathname === '/api/v1/subscriptions/webhook' && (method === 'GET' || method === 'PUT')) {
-        const claims =
-          method === 'PUT'
-            ? requireAuth(req.headers, 'owner')
-            : requireAuth(req.headers);
+        const claims = requireAuth(req.headers, 'owner');
         if (method === 'GET') {
           return {
             statusCode: 200,
             headers: responseHeaders,
-            payload: { webhook_url: db.getWebhookUrl(claims.sub) },
+            payload: {
+              webhook_url: db.getWebhookUrl(claims.sub),
+              signing_secret: db.getOrCreateWebhookSecret(claims.sub),
+            },
           };
         }
         const body = (req.body ?? {}) as { webhook_url?: string | null };
         const rawUrl = body.webhook_url ? body.webhook_url.trim() : null;
         if (rawUrl) {
-          let parsed: URL;
-          try {
-            parsed = new URL(rawUrl);
-          } catch {
-            throw new HttpError(400, 'INVALID_URL', 'Webhook URL must be valid.');
-          }
-          if (parsed.protocol !== 'https:' && parsed.hostname !== 'localhost' && parsed.hostname !== '127.0.0.1') {
-            throw new HttpError(400, 'INSECURE_URL', 'Webhook URL must use HTTPS.');
-          }
+          await assertSafeWebhookUrl(
+            rawUrl,
+            config.webhookAllowedHosts ?? [],
+            resolveHost,
+          );
         }
+        const saved = db.saveWebhook(claims.sub, rawUrl);
         return {
           statusCode: 200,
           headers: responseHeaders,
-          payload: { webhook_url: db.saveWebhookUrl(claims.sub, rawUrl) },
+          payload: { webhook_url: saved.webhookUrl, signing_secret: saved.secret },
         };
       }
 

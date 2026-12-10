@@ -145,12 +145,19 @@ export function TreasuryProvider({ children }: { children: React.ReactNode }) {
   };
 
   const refreshLiveState = async (activeSession: AuthSession, includeRevFlag = includeRevenue) => {
+    // Watch mode is a public preview: stored payroll data, alerts, policy, and
+    // webhook config are owner-only. Use the live on-chain snapshot + defaults.
+    const isWatch = activeSession.mode === 'watch';
     const [runwayRes, oblRes, alertsRes, policyRes, webhookRes] = await Promise.all([
       runwayApi.getRunway(activeSession, 90, includeRevFlag),
-      runwayApi.getObligations(activeSession),
-      runwayApi.getAlerts(activeSession),
-      runwayApi.getPolicy(activeSession),
-      runwayApi.getWebhook(activeSession).catch(() => ({ webhook_url: null })),
+      isWatch
+        ? Promise.resolve({ obligations: [], revenues: [] })
+        : runwayApi.getObligations(activeSession),
+      isWatch ? Promise.resolve({ alerts: [] }) : runwayApi.getAlerts(activeSession),
+      isWatch ? Promise.resolve({ policy: DEFAULT_POLICY }) : runwayApi.getPolicy(activeSession),
+      isWatch
+        ? Promise.resolve({ webhook_url: null })
+        : runwayApi.getWebhook(activeSession).catch(() => ({ webhook_url: null })),
     ]);
 
     const snapshot = runwayRes as unknown as TreasuryAppState['snapshot'];

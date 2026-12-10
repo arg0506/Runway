@@ -5,7 +5,7 @@ import { USDC_MINT } from '@runway/engine';
 import { CoinGeckoClient } from '../src/coingecko.ts';
 import type { AppConfig } from '../src/config.ts';
 import { AppDatabase } from '../src/db.ts';
-import { syncWalletAlerts } from '../src/scheduler.ts';
+import { syncWalletAlerts, dispatchWebhookAlerts } from '../src/scheduler.ts';
 import {
   buildVapidJwt,
   dispatchWebPushAlerts,
@@ -219,5 +219,49 @@ describe('VAPID Web Push & Scheduler (§9.2)', () => {
     }
     const third = await syncWalletAlerts({ walletAddress: wallet, db, coingecko });
     assert.ok(third.newlyTriggered.length > 0);
+  });
+
+  it('signs webhook deliveries with the per-wallet secret', async () => {
+    const db = new AppDatabase(':memory:');
+    const wallet = 'Wallet3333333333333333333333333333333333333';
+    const { secret } = db.saveWebhook(wallet, 'https://hooks.example.com/runway');
+    assert.equal(typeof secret, 'string');
+
+    let captured: { headers: Headers; body: string } | null = null;
+    const fetchImpl: typeof fetch = async (_input, init) => {
+      captured = {
+        headers: new Headers(init?.headers),
+        body: String(init?.body ?? ''),
+      };
+      return new Response('{}', { status: 200 });
+    };
+
+    const ok = await dispatchWebhookAlerts(
+      wallet,
+      [
+        {
+          id: 'al-1',
+          walletAddress: wallet,
+          type: 'RUNWAY_BELOW_TARGET',
+          severity: 'HIGH',
+          metric: 'market_months',
+          currentValue: '1.2',
+          threshold: '3',
+          message: 'Runway below target',
+          status: 'OPEN',
+          cooldownUntil: null,
+          lastNotifiedAt: null,
+          observedAt: new Date().toISOString(),
+        },
+      ],
+      db,
+      fetchImpl,
+    );
+
+    assert.equal(ok, true);
+    assert.ok(captured, 'webhook should be delivered');
+    const header = captured!.headers.get('x-runway-signature');
+    const expected = `sha256=${crypto.createHmac('sha256', secret!).update(captured!.body).digest('hex')}`;
+    assert.equal(header, expected);
   });
 });

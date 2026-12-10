@@ -191,6 +191,29 @@ describe('Auth & Security (§13, §18)', () => {
     }
   });
 
+  it('does not expose stored treasury data to a watch token', async () => {
+    const app = createApp(testConfig);
+    const kp = generateSolanaKeypair();
+
+    const watchRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/watch',
+      body: { address: kp.address },
+    });
+    assert.equal(watchRes.statusCode, 200);
+    const headers = { authorization: `Bearer ${watchRes.json().session_token}` };
+
+    for (const url of [
+      '/api/v1/obligations',
+      '/api/v1/alerts',
+      '/api/v1/policy',
+      '/api/v1/subscriptions/webhook',
+    ]) {
+      const res = await app.inject({ method: 'GET', url, headers });
+      assert.equal(res.statusCode, 403, `${url} must be owner-only`);
+    }
+  });
+
   it('accepts valid 32-byte Solana addresses with leading 1s in watch mode', async () => {
     const app = createApp(testConfig);
     const systemAddr = '11111111111111111111111111111111';
