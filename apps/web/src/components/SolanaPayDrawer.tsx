@@ -113,7 +113,7 @@ export function SolanaPayDrawer({
           <div className="muted" style={{ fontSize: '0.78rem', marginBottom: 6 }}>
             Solana Pay URI
           </div>
-          <div className="mono" style={{ wordBreak: 'break-all', fontSize: '0.82rem', color: '#22d3ee' }}>
+          <div className="mono" style={{ wordBreak: 'break-all', fontSize: '0.82rem', color: '#2563eb' }}>
             {solanaPayUri}
           </div>
         </div>

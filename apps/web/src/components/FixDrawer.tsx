@@ -143,7 +143,7 @@ export function FixDrawer({
 
         {loading && <div className="card muted">Fetching sized swap quote…</div>}
         {error && (
-          <div className="card" style={{ borderColor: 'rgba(239,68,68,0.5)', color: '#fecaca' }}>
+          <div className="card" style={{ borderColor: '#fecaca', background: '#fef2f2', color: '#b91c1c' }}>
             {error}
           </div>
         )}
@@ -161,12 +161,12 @@ export function FixDrawer({
                   </div>
                   <div className="muted">≈ ${Number(quote.sell_usd).toLocaleString()}</div>
                 </div>
-                <ArrowRightLeft size={22} color="#14b8a6" />
+                <ArrowRightLeft size={22} color="#15803d" />
                 <div style={{ textAlign: 'right' }}>
                   <div className="muted" style={{ fontSize: '0.8rem' }}>
                     Min received ({quote.buy_asset})
                   </div>
-                  <div className="kpi-value" style={{ fontSize: '1.5rem', color: '#86efac' }}>
+                  <div className="kpi-value" style={{ fontSize: '1.5rem', color: '#15803d' }}>
                     {Number(quote.min_out).toLocaleString()} {quote.buy_asset}
                   </div>
                   <div className="muted">Expected: {Number(quote.expected_out).toLocaleString()}</div>
@@ -194,7 +194,7 @@ export function FixDrawer({
                   <tr>
                     <td>Stable runway</td>
                     <td className="mono">{quote.before.stableRunwayDays?.toFixed(1) ?? '—'} d</td>
-                    <td className="mono" style={{ color: '#86efac' }}>
+                    <td className="mono" style={{ color: '#15803d', fontWeight: 700 }}>
                       {quote.after.stableRunwayDays?.toFixed(1) ?? '—'} d
                     </td>
                   </tr>
@@ -203,14 +203,14 @@ export function FixDrawer({
                     <td className="mono">
                       {quote.before.stableUnderfundedDay !== null ? `day ${quote.before.stableUnderfundedDay}` : 'None (90d)'}
                     </td>
-                    <td className="mono" style={{ color: '#86efac' }}>
+                    <td className="mono" style={{ color: '#15803d', fontWeight: 700 }}>
                       {quote.after.stableUnderfundedDay !== null ? `day ${quote.after.stableUnderfundedDay}` : 'None (90d)'}
                     </td>
                   </tr>
                   <tr>
                     <td>Volatile exposure</td>
                     <td className="mono">{quote.before.volatileExposurePct.toFixed(1)}%</td>
-                    <td className="mono" style={{ color: '#86efac' }}>
+                    <td className="mono" style={{ color: '#15803d', fontWeight: 700 }}>
                       {quote.after.volatileExposurePct.toFixed(1)}%
                     </td>
                   </tr>

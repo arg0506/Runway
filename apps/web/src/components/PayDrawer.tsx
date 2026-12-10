@@ -283,7 +283,7 @@ export function PayDrawer({
           )}
 
           {error && (
-            <div className="card" style={{ borderColor: 'rgba(239,68,68,0.5)', color: '#fecaca' }}>
+            <div className="card" style={{ borderColor: '#fecaca', background: '#fef2f2', color: '#b91c1c' }}>
               {error}
             </div>
           )}
