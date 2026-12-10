@@ -2,14 +2,16 @@
 
 import { useState } from 'react';
 import {
-  Activity,
+  BarChart2,
+  Bell,
+  Box,
   ChevronDown,
-  Home,
-  ListChecks,
+  LayoutGrid,
   LogOut,
+  Search,
   Settings,
-  ShieldAlert,
-  TrendingDown,
+  User,
+  Wallet,
 } from 'lucide-react';
 import type {
   Frequency,
@@ -26,13 +28,31 @@ import { GuardView } from '../views/GuardView.tsx';
 import { HomeView } from '../views/HomeView.tsx';
 import { ObligationsView } from '../views/ObligationsView.tsx';
 import { StressView } from '../views/StressView.tsx';
-import { RunwayLogo, SolanaLogo } from './BrandLogo.tsx';
+import { RunwayLogo } from './BrandLogo.tsx';
 import { FixDrawer } from './FixDrawer.tsx';
 import { PayDrawer } from './PayDrawer.tsx';
-import { SculpturalHorizon } from './SculpturalHorizon.tsx';
 import { SettingsDrawer } from './SettingsDrawer.tsx';
 import { SolanaPayDrawer } from './SolanaPayDrawer.tsx';
 import { WhyDrawer } from './WhyDrawer.tsx';
+
+const TAB_TITLES: Record<DashboardTab, { title: string; subtitle: string }> = {
+  overview: {
+    title: 'Overview',
+    subtitle: 'Liquid stablecoin runway, market reserves & upcoming obligations',
+  },
+  obligations: {
+    title: 'Obligations',
+    subtitle: '120-day auto-detected payroll, recurring burn & revenue streams',
+  },
+  stress: {
+    title: 'Stress Lab',
+    subtitle: 'Drawdown sensitivity, expense shocks & 365-day CoinGecko replay',
+  },
+  guard: {
+    title: 'Runway Guard',
+    subtitle: '2-observation depeg checks, Jupiter swaps & spendable-guarded payouts',
+  },
+};
 
 export function DashboardShell({ activeTab }: { activeTab: DashboardTab }) {
   const {
@@ -92,84 +112,132 @@ export function DashboardShell({ activeTab }: { activeTab: DashboardTab }) {
   }
 
   const openAlertsCount = state.alerts.filter((a) => a.status === 'OPEN').length;
+  const pageMeta = TAB_TITLES[activeTab];
 
   const navItems: Array<{ id: DashboardTab; label: string; icon: React.ReactNode; badge?: number }> = [
-    { id: 'overview', label: 'Overview', icon: <Home size={16} /> },
-    { id: 'obligations', label: 'Obligations', icon: <ListChecks size={16} /> },
-    { id: 'stress', label: 'Stress Lab', icon: <TrendingDown size={16} /> },
+    { id: 'overview', label: 'Overview', icon: <LayoutGrid size={19} /> },
+    { id: 'obligations', label: 'Obligations', icon: <Wallet size={19} /> },
+    { id: 'stress', label: 'Stress Lab', icon: <BarChart2 size={19} /> },
     {
       id: 'guard',
       label: 'Guard',
-      icon: <ShieldAlert size={16} />,
+      icon: <Box size={19} />,
       ...(openAlertsCount > 0 ? { badge: openAlertsCount } : {}),
     },
   ];
 
+  const shortAddress =
+    session.mode === 'sample'
+      ? 'Sample Treasury'
+      : `${session.address.slice(0, 4)}…${session.address.slice(-4)}`;
+
   return (
-    <div className="shell ms-shell-stage">
-      <div className="ms-banner-backdrop" aria-hidden="true">
-        <SculpturalHorizon variant="banner" />
-      </div>
-      <header className="cmd-header">
-        <div className="cmd-header-inner">
-          <div className="brand">
-            <div className="brand-mark">
-              <RunwayLogo size={28} />
-            </div>
-            <div>
-              <div className="row" style={{ gap: 8 }}>
-                <span>Runway Treasury</span>
-                <SolanaLogo size={16} />
-              </div>
-              <div className="brand-sub">
-                <Activity size={11} style={{ verticalAlign: 'middle', marginRight: 4 }} />
-                Data by CoinGecko
-              </div>
+    <div className="rw-app">
+      {/* Left Slim Dark Rail */}
+      <aside className="rw-rail" aria-label="Primary sidebar">
+        <button
+          type="button"
+          className="rw-rail-brand"
+          title="Back to Runway Landing"
+          aria-label="Runway Treasury Home"
+          onClick={() => navigateTab('landing')}
+        >
+          <RunwayLogo size={24} variant="dark" />
+        </button>
+
+        <nav className="rw-rail-nav" aria-label="Primary navigation">
+          {navItems.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              title={item.label}
+              aria-label={item.label}
+              className={`rw-rail-btn ${activeTab === item.id ? 'active' : ''}`}
+              onClick={() => {
+                setWalletMenuOpen(false);
+                navigateTab(item.id);
+              }}
+            >
+              {item.icon}
+              {item.badge !== undefined && <span className="rw-rail-dot">{item.badge}</span>}
+            </button>
+          ))}
+          <button
+            type="button"
+            title="Policy & Settings"
+            aria-label="Policy & Settings"
+            className={`rw-rail-btn ${settingsOpen ? 'active' : ''}`}
+            onClick={() => setSettingsOpen(true)}
+          >
+            <User size={19} />
+          </button>
+        </nav>
+
+        <button
+          type="button"
+          className="rw-rail-btn"
+          title="Switch wallet / disconnect"
+          aria-label="Disconnect"
+          onClick={handleDisconnect}
+        >
+          <LogOut size={19} />
+        </button>
+      </aside>
+
+      {/* Main Pure-White Rounded Canvas */}
+      <div className="rw-canvas">
+        <header className="rw-topbar">
+          <div>
+            <h1 className="rw-title">{pageMeta.title}</h1>
+            <div className="rw-subtitle">
+              {pageMeta.subtitle} · <span>{state.attribution.label}</span>
             </div>
           </div>
 
-          <nav className="ms-nav-links" aria-label="Primary navigation">
-            {navItems.map((item) => (
-              <button
-                key={item.id}
-                className={`ms-nav-link ${activeTab === item.id ? 'active' : ''}`}
-                onClick={() => {
-                  setWalletMenuOpen(false);
-                  navigateTab(item.id);
-                }}
-              >
-                {item.icon}
-                <span>{item.label}</span>
-                {item.badge !== undefined && (
-                  <span
-                    className="nav-count"
-                    style={
-                      activeTab === item.id
-                        ? { background: '#ef4444', color: '#fff' }
-                        : { background: 'rgba(239,68,68,0.22)', color: '#fca5a5' }
-                    }
-                  >
-                    {item.badge}
-                  </span>
-                )}
-              </button>
-            ))}
-          </nav>
+          <div className="rw-topbar-actions">
+            <button
+              type="button"
+              className="rw-icon-circle"
+              title="Explore obligations & 120d history"
+              aria-label="Inspect obligations"
+              onClick={() => navigateTab('obligations')}
+            >
+              <Search size={17} />
+            </button>
 
-          <div className="header-actions">
+            <button
+              type="button"
+              className="rw-icon-circle"
+              title={openAlertsCount > 0 ? `${openAlertsCount} open Guard alerts` : 'Runway Guard'}
+              aria-label="Open Runway Guard alerts"
+              onClick={() => navigateTab('guard')}
+            >
+              <Bell size={17} />
+              {openAlertsCount > 0 && <span className="rw-bell-dot" />}
+            </button>
+
+            <button
+              type="button"
+              className="rw-icon-circle"
+              title="Policy & Settings"
+              aria-label="Policy & Settings"
+              onClick={() => setSettingsOpen(true)}
+            >
+              <Settings size={17} />
+            </button>
+
             <div className="wallet-pill">
               <button
-                className="btn sm"
+                type="button"
+                className="rw-account-pill"
                 onClick={() => setWalletMenuOpen((o) => !o)}
                 aria-expanded={walletMenuOpen}
               >
-                <span className="chip info" style={{ padding: '2px 7px', fontSize: '0.7rem' }}>
-                  {session.mode.toUpperCase()}
+                <span className="rw-avatar-badge">
+                  {session.mode === 'owner' ? 'OW' : session.mode === 'watch' ? 'WT' : 'SM'}
                 </span>
-                <span className="mono">
-                  {session.address.slice(0, 4)}…{session.address.slice(-4)}
-                </span>
-                <ChevronDown size={14} />
+                <span className={session.mode === 'sample' ? '' : 'mono'}>{shortAddress}</span>
+                <ChevronDown size={14} color="#7b8394" />
               </button>
 
               {walletMenuOpen && (
@@ -186,7 +254,7 @@ export function DashboardShell({ activeTab }: { activeTab: DashboardTab }) {
                         className="muted"
                         style={{
                           fontSize: '0.74rem',
-                          borderTop: '1px solid var(--border)',
+                          borderTop: '1px solid var(--rw-border)',
                           paddingTop: 8,
                         }}
                       >
@@ -217,7 +285,7 @@ export function DashboardShell({ activeTab }: { activeTab: DashboardTab }) {
                     className="btn sm ghost"
                     style={{
                       justifyContent: 'flex-start',
-                      borderTop: '1px solid var(--border)',
+                      borderTop: '1px solid var(--rw-border)',
                       marginTop: 4,
                     }}
                     onClick={() => {
@@ -230,16 +298,9 @@ export function DashboardShell({ activeTab }: { activeTab: DashboardTab }) {
                 </div>
               )}
             </div>
-
-            <button className="btn sm" onClick={() => setSettingsOpen(true)} aria-label="Policy & Settings">
-              <Settings size={15} />
-              <span>Policy</span>
-            </button>
           </div>
-        </div>
-      </header>
+        </header>
 
-      <main className="page-wrap" style={{ position: 'relative', zIndex: 5 }}>
         {session.mode === 'sample' && (
           <div className="banner sample">
             <span>
@@ -265,247 +326,249 @@ export function DashboardShell({ activeTab }: { activeTab: DashboardTab }) {
         )}
 
         {error && (
-          <div className="card-surface" style={{ borderColor: 'rgba(239,68,68,0.55)', color: '#fecaca' }}>
+          <div className="card-surface" style={{ borderColor: '#fecaca', background: '#fef2f2', color: '#b91c1c' }}>
             {error}
           </div>
         )}
 
-        {activeTab === 'overview' && (
-          <HomeView
-            state={state}
-            onOpenWhy={setWhy}
-            onFixAlert={(alertId) => setFixState({ open: true, ...(alertId ? { alertId } : {}) })}
-            onGoObligations={() => navigateTab('obligations')}
-            onGoStress={() => navigateTab('stress')}
-          />
-        )}
+        <main style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
+          {activeTab === 'overview' && (
+            <HomeView
+              state={state}
+              onOpenWhy={setWhy}
+              onFixAlert={(alertId) => setFixState({ open: true, ...(alertId ? { alertId } : {}) })}
+              onGoObligations={() => navigateTab('obligations')}
+              onGoStress={() => navigateTab('stress')}
+            />
+          )}
 
-        {activeTab === 'obligations' && (
-          <ObligationsView
-            session={session}
-            obligations={state.obligations}
-            revenues={state.revenues}
-            onDetectRefresh={async () => {
-              await runwayApi.refreshDetection(session);
-              await refreshLiveState(session);
-            }}
-            onConfirm={async (id) => {
-              if (session.mode === 'sample') {
-                const nextObls: Obligation[] = sampleInput.obligations.map((o) =>
-                  o.id === id ? { ...o, status: 'CONFIRMED', active: true } : o,
-                );
-                updateSample({ ...sampleInput, obligations: nextObls }, state.stressResult?.scenario);
-                return;
-              }
-              await runwayApi.confirmObligation(session, id);
-              await refreshLiveState(session);
-            }}
-            onIgnore={async (id) => {
-              if (session.mode === 'sample') {
-                const nextObls: Obligation[] = sampleInput.obligations.map((o) =>
-                  o.id === id ? { ...o, status: 'IGNORED', active: false } : o,
-                );
-                updateSample({ ...sampleInput, obligations: nextObls }, state.stressResult?.scenario);
-                return;
-              }
-              await runwayApi.updateObligation(session, id, { status: 'IGNORED', active: false });
-              await refreshLiveState(session);
-            }}
-            onEdit={async (id, patch) => {
-              if (session.mode === 'sample') {
-                const nextObls: Obligation[] = sampleInput.obligations.map((o) =>
-                  o.id === id ? { ...o, ...patch } : o,
-                );
-                updateSample({ ...sampleInput, obligations: nextObls }, state.stressResult?.scenario);
-                return;
-              }
-              await runwayApi.updateObligation(session, id, {
-                name: patch.name,
-                category: patch.category,
-                amount_usd: patch.amountUsd,
-                frequency: patch.frequency,
-                next_due_date: patch.nextDueDate,
-              });
-              await refreshLiveState(session);
-            }}
-            onToggleActive={async (id, active) => {
-              if (session.mode === 'sample') {
-                const nextObls = sampleInput.obligations.map((o) =>
-                  o.id === id ? { ...o, active } : o,
-                );
-                updateSample({ ...sampleInput, obligations: nextObls }, state.stressResult?.scenario);
-                return;
-              }
-              await runwayApi.updateObligation(session, id, { active });
-              await refreshLiveState(session);
-            }}
-            onDelete={async (id) => {
-              if (session.mode === 'sample') {
-                const nextObls = sampleInput.obligations.filter((o) => o.id !== id);
-                updateSample({ ...sampleInput, obligations: nextObls }, state.stressResult?.scenario);
-                return;
-              }
-              await runwayApi.deleteObligation(session, id);
-              await refreshLiveState(session);
-            }}
-            onAddManual={async (payload) => {
-              if (session.mode === 'sample') {
-                const added: Obligation = {
-                  id: `sample-${Date.now()}`,
+          {activeTab === 'obligations' && (
+            <ObligationsView
+              session={session}
+              obligations={state.obligations}
+              revenues={state.revenues}
+              onDetectRefresh={async () => {
+                await runwayApi.refreshDetection(session);
+                await refreshLiveState(session);
+              }}
+              onConfirm={async (id) => {
+                if (session.mode === 'sample') {
+                  const nextObls: Obligation[] = sampleInput.obligations.map((o) =>
+                    o.id === id ? { ...o, status: 'CONFIRMED', active: true } : o,
+                  );
+                  updateSample({ ...sampleInput, obligations: nextObls }, state.stressResult?.scenario);
+                  return;
+                }
+                await runwayApi.confirmObligation(session, id);
+                await refreshLiveState(session);
+              }}
+              onIgnore={async (id) => {
+                if (session.mode === 'sample') {
+                  const nextObls: Obligation[] = sampleInput.obligations.map((o) =>
+                    o.id === id ? { ...o, status: 'IGNORED', active: false } : o,
+                  );
+                  updateSample({ ...sampleInput, obligations: nextObls }, state.stressResult?.scenario);
+                  return;
+                }
+                await runwayApi.updateObligation(session, id, { status: 'IGNORED', active: false });
+                await refreshLiveState(session);
+              }}
+              onEdit={async (id, patch) => {
+                if (session.mode === 'sample') {
+                  const nextObls: Obligation[] = sampleInput.obligations.map((o) =>
+                    o.id === id ? { ...o, ...patch } : o,
+                  );
+                  updateSample({ ...sampleInput, obligations: nextObls }, state.stressResult?.scenario);
+                  return;
+                }
+                await runwayApi.updateObligation(session, id, {
+                  name: patch.name,
+                  category: patch.category,
+                  amount_usd: patch.amountUsd,
+                  frequency: patch.frequency,
+                  next_due_date: patch.nextDueDate,
+                });
+                await refreshLiveState(session);
+              }}
+              onToggleActive={async (id, active) => {
+                if (session.mode === 'sample') {
+                  const nextObls = sampleInput.obligations.map((o) =>
+                    o.id === id ? { ...o, active } : o,
+                  );
+                  updateSample({ ...sampleInput, obligations: nextObls }, state.stressResult?.scenario);
+                  return;
+                }
+                await runwayApi.updateObligation(session, id, { active });
+                await refreshLiveState(session);
+              }}
+              onDelete={async (id) => {
+                if (session.mode === 'sample') {
+                  const nextObls = sampleInput.obligations.filter((o) => o.id !== id);
+                  updateSample({ ...sampleInput, obligations: nextObls }, state.stressResult?.scenario);
+                  return;
+                }
+                await runwayApi.deleteObligation(session, id);
+                await refreshLiveState(session);
+              }}
+              onAddManual={async (payload) => {
+                if (session.mode === 'sample') {
+                  const added: Obligation = {
+                    id: `sample-${Date.now()}`,
+                    name: payload.name,
+                    category: payload.category as ObligationCategory,
+                    payee: payload.payee,
+                    asset: payload.asset,
+                    amountUsd: payload.amountUsd,
+                    frequency: payload.frequency as Frequency,
+                    nextDueDate: payload.nextDueDate,
+                    essential: true,
+                    active: true,
+                    origin: 'MANUAL',
+                    status: 'CONFIRMED',
+                  };
+                  updateSample(
+                    { ...sampleInput, obligations: [...sampleInput.obligations, added] },
+                    state.stressResult?.scenario,
+                  );
+                  return;
+                }
+                await runwayApi.addObligation(session, {
                   name: payload.name,
-                  category: payload.category as ObligationCategory,
+                  category: payload.category,
                   payee: payload.payee,
                   asset: payload.asset,
-                  amountUsd: payload.amountUsd,
-                  frequency: payload.frequency as Frequency,
-                  nextDueDate: payload.nextDueDate,
-                  essential: true,
-                  active: true,
-                  origin: 'MANUAL',
-                  status: 'CONFIRMED',
-                };
-                updateSample(
-                  { ...sampleInput, obligations: [...sampleInput.obligations, added] },
-                  state.stressResult?.scenario,
-                );
-                return;
-              }
-              await runwayApi.addObligation(session, {
-                name: payload.name,
-                category: payload.category,
-                payee: payload.payee,
-                asset: payload.asset,
-                amount_usd: payload.amountUsd,
-                frequency: payload.frequency,
-                next_due_date: payload.nextDueDate,
-              });
-              await refreshLiveState(session);
-            }}
-            onConfirmRevenue={async (id) => {
-              if (session.mode === 'sample') {
-                const nextRevs: RevenueStream[] = sampleInput.revenues.map((r) =>
-                  r.id === id ? { ...r, status: 'CONFIRMED', active: true } : r,
-                );
-                updateSample({ ...sampleInput, revenues: nextRevs }, state.stressResult?.scenario);
-                return;
-              }
-              await runwayApi.confirmRevenue(session, id);
-              await refreshLiveState(session);
-            }}
-            onIgnoreRevenue={async (id) => {
-              if (session.mode === 'sample') {
-                const nextRevs: RevenueStream[] = sampleInput.revenues.map((r) =>
-                  r.id === id ? { ...r, status: 'IGNORED', active: false } : r,
-                );
-                updateSample({ ...sampleInput, revenues: nextRevs }, state.stressResult?.scenario);
-                return;
-              }
-              await runwayApi.updateRevenue(session, id, { status: 'IGNORED', active: false });
-              await refreshLiveState(session);
-            }}
-            onToggleRevenueActive={async (id, active) => {
-              if (session.mode === 'sample') {
-                const nextRevs = sampleInput.revenues.map((r) =>
-                  r.id === id ? { ...r, active } : r,
-                );
-                updateSample({ ...sampleInput, revenues: nextRevs }, state.stressResult?.scenario);
-                return;
-              }
-              await runwayApi.updateRevenue(session, id, { active });
-              await refreshLiveState(session);
-            }}
-            onDeleteRevenue={async (id) => {
-              if (session.mode === 'sample') {
-                const nextRevs = sampleInput.revenues.filter((r) => r.id !== id);
-                updateSample({ ...sampleInput, revenues: nextRevs }, state.stressResult?.scenario);
-                return;
-              }
-              await runwayApi.deleteRevenue(session, id);
-              await refreshLiveState(session);
-            }}
-            onAddManualRevenue={async (payload) => {
-              if (session.mode === 'sample') {
-                const added: RevenueStream = {
-                  id: `sample-rev-${Date.now()}`,
+                  amount_usd: payload.amountUsd,
+                  frequency: payload.frequency,
+                  next_due_date: payload.nextDueDate,
+                });
+                await refreshLiveState(session);
+              }}
+              onConfirmRevenue={async (id) => {
+                if (session.mode === 'sample') {
+                  const nextRevs: RevenueStream[] = sampleInput.revenues.map((r) =>
+                    r.id === id ? { ...r, status: 'CONFIRMED', active: true } : r,
+                  );
+                  updateSample({ ...sampleInput, revenues: nextRevs }, state.stressResult?.scenario);
+                  return;
+                }
+                await runwayApi.confirmRevenue(session, id);
+                await refreshLiveState(session);
+              }}
+              onIgnoreRevenue={async (id) => {
+                if (session.mode === 'sample') {
+                  const nextRevs: RevenueStream[] = sampleInput.revenues.map((r) =>
+                    r.id === id ? { ...r, status: 'IGNORED', active: false } : r,
+                  );
+                  updateSample({ ...sampleInput, revenues: nextRevs }, state.stressResult?.scenario);
+                  return;
+                }
+                await runwayApi.updateRevenue(session, id, { status: 'IGNORED', active: false });
+                await refreshLiveState(session);
+              }}
+              onToggleRevenueActive={async (id, active) => {
+                if (session.mode === 'sample') {
+                  const nextRevs = sampleInput.revenues.map((r) =>
+                    r.id === id ? { ...r, active } : r,
+                  );
+                  updateSample({ ...sampleInput, revenues: nextRevs }, state.stressResult?.scenario);
+                  return;
+                }
+                await runwayApi.updateRevenue(session, id, { active });
+                await refreshLiveState(session);
+              }}
+              onDeleteRevenue={async (id) => {
+                if (session.mode === 'sample') {
+                  const nextRevs = sampleInput.revenues.filter((r) => r.id !== id);
+                  updateSample({ ...sampleInput, revenues: nextRevs }, state.stressResult?.scenario);
+                  return;
+                }
+                await runwayApi.deleteRevenue(session, id);
+                await refreshLiveState(session);
+              }}
+              onAddManualRevenue={async (payload) => {
+                if (session.mode === 'sample') {
+                  const added: RevenueStream = {
+                    id: `sample-rev-${Date.now()}`,
+                    name: payload.name,
+                    payer: payload.payer,
+                    asset: payload.asset,
+                    monthlyAmountUsd: payload.monthlyAmountUsd,
+                    frequency: payload.frequency,
+                    nextExpectedDate: payload.nextExpectedDate,
+                    active: true,
+                    origin: 'MANUAL',
+                    status: 'CONFIRMED',
+                  };
+                  updateSample(
+                    { ...sampleInput, revenues: [...sampleInput.revenues, added] },
+                    state.stressResult?.scenario,
+                  );
+                  return;
+                }
+                await runwayApi.addRevenue(session, {
                   name: payload.name,
                   payer: payload.payer,
                   asset: payload.asset,
-                  monthlyAmountUsd: payload.monthlyAmountUsd,
+                  monthly_amount_usd: payload.monthlyAmountUsd,
                   frequency: payload.frequency,
-                  nextExpectedDate: payload.nextExpectedDate,
-                  active: true,
-                  origin: 'MANUAL',
-                  status: 'CONFIRMED',
-                };
-                updateSample(
-                  { ...sampleInput, revenues: [...sampleInput.revenues, added] },
-                  state.stressResult?.scenario,
+                  next_expected_date: payload.nextExpectedDate,
+                });
+                await refreshLiveState(session);
+              }}
+            />
+          )}
+
+          {activeTab === 'stress' && (
+            <StressView
+              state={state}
+              includeRevenue={includeRevenue}
+              onToggleIncludeRevenue={async (next) => {
+                setIncludeRevenue(next);
+                if (session.mode === 'sample') {
+                  updateSample(sampleInput, state.stressResult?.scenario, next);
+                  return;
+                }
+                await refreshLiveState(session, next);
+              }}
+              onRunStress={async (scenario) => {
+                if (session.mode === 'sample') {
+                  updateSample(sampleInput, scenario);
+                  return;
+                }
+                const stressed = await runwayApi.runStress(session, scenario);
+                setState((prev) =>
+                  prev
+                    ? { ...prev, stressResult: stressed as unknown as TreasuryAppState['stressResult'] }
+                    : prev,
                 );
-                return;
-              }
-              await runwayApi.addRevenue(session, {
-                name: payload.name,
-                payer: payload.payer,
-                asset: payload.asset,
-                monthly_amount_usd: payload.monthlyAmountUsd,
-                frequency: payload.frequency,
-                next_expected_date: payload.nextExpectedDate,
-              });
-              await refreshLiveState(session);
-            }}
-          />
-        )}
+              }}
+              onLoadReplay={async () => {
+                if (session.mode === 'sample') return;
+                const replay = await runwayApi.getReplay(session);
+                setState((prev) =>
+                  prev
+                    ? { ...prev, replayResult: replay as unknown as TreasuryAppState['replayResult'] }
+                    : prev,
+                );
+              }}
+            />
+          )}
 
-        {activeTab === 'stress' && (
-          <StressView
-            state={state}
-            includeRevenue={includeRevenue}
-            onToggleIncludeRevenue={async (next) => {
-              setIncludeRevenue(next);
-              if (session.mode === 'sample') {
-                updateSample(sampleInput, state.stressResult?.scenario, next);
-                return;
-              }
-              await refreshLiveState(session, next);
-            }}
-            onRunStress={async (scenario) => {
-              if (session.mode === 'sample') {
-                updateSample(sampleInput, scenario);
-                return;
-              }
-              const stressed = await runwayApi.runStress(session, scenario);
-              setState((prev) =>
-                prev
-                  ? { ...prev, stressResult: stressed as unknown as TreasuryAppState['stressResult'] }
-                  : prev,
-              );
-            }}
-            onLoadReplay={async () => {
-              if (session.mode === 'sample') return;
-              const replay = await runwayApi.getReplay(session);
-              setState((prev) =>
-                prev
-                  ? { ...prev, replayResult: replay as unknown as TreasuryAppState['replayResult'] }
-                  : prev,
-              );
-            }}
-          />
-        )}
-
-        {activeTab === 'guard' && (
-          <GuardView
-            session={session}
-            alerts={state.alerts}
-            onOpenFix={(alertId) => setFixState({ open: true, ...(alertId ? { alertId } : {}) })}
-            onOpenPay={() => setPayOpen(true)}
-            onOpenSolanaPay={() => setSolanaPayOpen(true)}
-            onDismiss={async (alertId) => {
-              await runwayApi.dismissAlert(session, alertId);
-              await refreshLiveState(session);
-            }}
-          />
-        )}
-      </main>
+          {activeTab === 'guard' && (
+            <GuardView
+              session={session}
+              alerts={state.alerts}
+              onOpenFix={(alertId) => setFixState({ open: true, ...(alertId ? { alertId } : {}) })}
+              onOpenPay={() => setPayOpen(true)}
+              onOpenSolanaPay={() => setSolanaPayOpen(true)}
+              onDismiss={async (alertId) => {
+                await runwayApi.dismissAlert(session, alertId);
+                await refreshLiveState(session);
+              }}
+            />
+          )}
+        </main>
+      </div>
 
       <nav className="mobile-nav" aria-label="Mobile navigation">
         {navItems.map((item) => (
