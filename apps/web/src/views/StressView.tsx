@@ -3,7 +3,6 @@
 import { useState } from 'react';
 import { History, SlidersHorizontal, TrendingDown } from 'lucide-react';
 import type { StressScenario } from '@runway/engine';
-import { DotMatrixText } from '../components/DotMatrixText.tsx';
 import { ProjectionChart } from '../components/ProjectionChart.tsx';
 import type { TreasuryAppState } from '../lib/types.ts';
 
@@ -52,223 +51,222 @@ export function StressView({
   const chartSource = stressed ?? base;
 
   return (
-    <div className="stack" style={{ gap: 18 }}>
-      <div className="between">
-        <div>
-          <div className="eyebrow" style={{ marginBottom: 8 }}>Stress Lab</div>
-          <DotMatrixText lines={['Drawdown & Cash Flow']} as="h2" size="page" align="left" />
-          <div className="muted" style={{ fontSize: '0.86rem', marginTop: 8 }}>
-            Test SOL / volatile asset shocks, expense spikes, and 365-day historical market drawdowns.
-          </div>
-        </div>
-        {!state.replayResult && (
-          <button className="btn" onClick={onLoadReplay}>
-            <History size={15} /> Load 365d Historical Replay
-          </button>
-        )}
-      </div>
-
+    <div className="stack" style={{ gap: 20 }}>
       <div className="split-workbench">
         {/* Left Control Rail */}
-        <div className="card stack" style={{ gap: 16 }}>
-          <div className="row" style={{ gap: 8 }}>
-            <SlidersHorizontal size={16} color="#34d399" />
-            <strong>Scenario Controls</strong>
-          </div>
+        <div className="stack" style={{ gap: 16 }}>
+          <div className="card-surface stack" style={{ gap: 16 }}>
+            <div className="row" style={{ gap: 8 }}>
+              <SlidersHorizontal size={16} color="#111318" />
+              <strong>Scenario Controls</strong>
+            </div>
 
-          <div className="stack" style={{ gap: 8 }}>
-            <div className="between" style={{ fontSize: '0.82rem' }}>
-              <span className="muted">SOL Drawdown</span>
-              <span className="mono" style={{ fontWeight: 700 }}>
-                −{scenario.solDrawdownPct}%
-              </span>
-            </div>
-            <div className="row" style={{ gap: 6 }}>
-              {[0, 10, 20, 30, 50].map((pct) => (
-                <button
-                  key={pct}
-                  className={`btn sm ${scenario.solDrawdownPct === pct ? 'primary' : ''}`}
-                  onClick={() => void applyAndRun({ ...scenario, solDrawdownPct: pct })}
-                  disabled={busy}
-                >
-                  {pct === 0 ? '0%' : `−${pct}%`}
-                </button>
-              ))}
-            </div>
-            <label className="row" style={{ fontSize: '0.82rem', justifyContent: 'space-between' }}>
-              <span className="muted">Custom drawdown %</span>
-              <input
-                className="input mono"
-                type="number"
-                min="0"
-                max="99"
-                step="1"
-                value={scenario.solDrawdownPct}
-                onChange={(e) => {
-                  const val = Math.min(99, Math.max(0, Number(e.target.value) || 0));
-                  void applyAndRun({ ...scenario, solDrawdownPct: val });
-                }}
-                style={{ width: 84, padding: '5px 8px' }}
-              />
-            </label>
-            <label className="row" style={{ fontSize: '0.84rem' }}>
-              <input
-                type="checkbox"
-                checked={scenario.applyToAllVolatile}
-                onChange={(e) =>
-                  void applyAndRun({ ...scenario, applyToAllVolatile: e.target.checked })
-                }
-              />
-              Apply shock to all volatile assets
-            </label>
-          </div>
-
-          <div className="stack" style={{ gap: 8, borderTop: '1px solid var(--border)', paddingTop: 12 }}>
-            <div className="between" style={{ fontSize: '0.82rem' }}>
-              <span className="muted">Expense Shock</span>
-              <span className="mono">+{scenario.expenseIncreasePct}%</span>
-            </div>
-            <div className="row" style={{ gap: 6 }}>
-              {[0, 10, 25, 50].map((pct) => (
-                <button
-                  key={pct}
-                  className={`btn sm ${scenario.expenseIncreasePct === pct ? 'primary' : ''}`}
-                  onClick={() => void applyAndRun({ ...scenario, expenseIncreasePct: pct })}
-                  disabled={busy}
-                >
-                  +{pct}%
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {base.burn.hasConfirmedRevenue && (
-            <div className="stack" style={{ gap: 8, borderTop: '1px solid var(--border)', paddingTop: 12 }}>
+            <div className="stack" style={{ gap: 8 }}>
               <div className="between" style={{ fontSize: '0.82rem' }}>
-                <span className="muted">Revenue Shock</span>
-                <span className="mono">−{scenario.revenueReductionPct}%</span>
+                <span className="muted">SOL Drawdown</span>
+                <span className="mono" style={{ fontWeight: 700 }}>
+                  −{scenario.solDrawdownPct}%
+                </span>
               </div>
               <div className="row" style={{ gap: 6 }}>
-                {[0, 25, 50, 100].map((pct) => (
+                {[0, 10, 20, 30, 50].map((pct) => (
                   <button
                     key={pct}
-                    className={`btn sm ${scenario.revenueReductionPct === pct ? 'primary' : ''}`}
-                    onClick={() => void applyAndRun({ ...scenario, revenueReductionPct: pct })}
+                    className={`btn sm ${scenario.solDrawdownPct === pct ? 'primary' : ''}`}
+                    onClick={() => void applyAndRun({ ...scenario, solDrawdownPct: pct })}
                     disabled={busy}
                   >
-                    −{pct}%
+                    {pct === 0 ? '0%' : `−${pct}%`}
                   </button>
                 ))}
               </div>
               <label className="row" style={{ fontSize: '0.82rem', justifyContent: 'space-between' }}>
-                <span className="muted">Duration (months)</span>
+                <span className="muted">Custom drawdown %</span>
                 <input
                   className="input mono"
                   type="number"
-                  min="1"
-                  max="12"
-                  value={scenario.revenueMonths}
+                  min="0"
+                  max="99"
+                  step="1"
+                  value={scenario.solDrawdownPct}
                   onChange={(e) => {
-                    const months = Math.min(12, Math.max(1, Number(e.target.value) || 1));
-                    void applyAndRun({ ...scenario, revenueMonths: months });
+                    const val = Math.min(99, Math.max(0, Number(e.target.value) || 0));
+                    void applyAndRun({ ...scenario, solDrawdownPct: val });
                   }}
-                  style={{ width: 72, padding: '5px 8px' }}
+                  style={{ width: 84, padding: '5px 8px' }}
                 />
               </label>
+              <label className="row" style={{ fontSize: '0.84rem' }}>
+                <input
+                  type="checkbox"
+                  checked={scenario.applyToAllVolatile}
+                  onChange={(e) =>
+                    void applyAndRun({ ...scenario, applyToAllVolatile: e.target.checked })
+                  }
+                />
+                Apply shock to all volatile assets
+              </label>
             </div>
-          )}
 
-          {state.replayResult && (
-            <div className="stack" style={{ gap: 8, borderTop: '1px solid var(--border)', paddingTop: 12 }}>
-              <div className="between" style={{ fontSize: '0.8rem' }}>
-                <span className="muted">
-                  Replay ({state.replayResult.observationStart} → {state.replayResult.observationEnd})
-                </span>
+            <div className="stack" style={{ gap: 8, borderTop: '1px solid var(--rw-border)', paddingTop: 12 }}>
+              <div className="between" style={{ fontSize: '0.82rem' }}>
+                <span className="muted">Expense Shock</span>
+                <span className="mono">+{scenario.expenseIncreasePct}%</span>
               </div>
-              <div className="stack" style={{ gap: 6 }}>
-                {(
-                  [
-                    state.replayResult.windows.d7,
-                    state.replayResult.windows.d30,
-                    state.replayResult.windows.d90,
-                  ] as const
-                ).map((w) => (
+              <div className="row" style={{ gap: 6 }}>
+                {[0, 10, 25, 50].map((pct) => (
                   <button
-                    key={w.windowDays}
-                    className="btn sm"
-                    style={{ justifyContent: 'space-between' }}
-                    onClick={() =>
-                      void applyAndRun({
-                        ...scenario,
-                        solDrawdownPct: Number(w.worstDrawdownPct.toFixed(1)),
-                      })
-                    }
+                    key={pct}
+                    className={`btn sm ${scenario.expenseIncreasePct === pct ? 'primary' : ''}`}
+                    onClick={() => void applyAndRun({ ...scenario, expenseIncreasePct: pct })}
+                    disabled={busy}
                   >
-                    <span className="row" style={{ gap: 6 }}>
-                      <TrendingDown size={13} /> Worst {w.windowDays}d
-                    </span>
-                    <span className="mono">−{w.worstDrawdownPct.toFixed(1)}%</span>
+                    +{pct}%
                   </button>
                 ))}
               </div>
-              <div className="muted" style={{ fontSize: '0.75rem', lineHeight: 1.45 }}>
-                30d 95% parametric: {state.replayResult.parametric30d.horizon95MovePct.d30.toFixed(1)}%.{' '}
-                {state.replayResult.disclaimer}
-              </div>
             </div>
-          )}
+
+            {base.burn.hasConfirmedRevenue && (
+              <div className="stack" style={{ gap: 8, borderTop: '1px solid var(--rw-border)', paddingTop: 12 }}>
+                <div className="between" style={{ fontSize: '0.82rem' }}>
+                  <span className="muted">Revenue Shock</span>
+                  <span className="mono">−{scenario.revenueReductionPct}%</span>
+                </div>
+                <div className="row" style={{ gap: 6 }}>
+                  {[0, 25, 50, 100].map((pct) => (
+                    <button
+                      key={pct}
+                      className={`btn sm ${scenario.revenueReductionPct === pct ? 'primary' : ''}`}
+                      onClick={() => void applyAndRun({ ...scenario, revenueReductionPct: pct })}
+                      disabled={busy}
+                    >
+                      −{pct}%
+                    </button>
+                  ))}
+                </div>
+                <label className="row" style={{ fontSize: '0.82rem', justifyContent: 'space-between' }}>
+                  <span className="muted">Duration (months)</span>
+                  <input
+                    className="input mono"
+                    type="number"
+                    min="1"
+                    max="12"
+                    value={scenario.revenueMonths}
+                    onChange={(e) => {
+                      const months = Math.min(12, Math.max(1, Number(e.target.value) || 1));
+                      void applyAndRun({ ...scenario, revenueMonths: months });
+                    }}
+                    style={{ width: 72, padding: '5px 8px' }}
+                  />
+                </label>
+              </div>
+            )}
+          </div>
+
+          {/* Dark Historical Replay Card */}
+          <div className="rw-dark-cta" style={{ minHeight: 190, padding: 20 }}>
+            <div style={{ position: 'relative', zIndex: 2 }}>
+              <div style={{ fontSize: '1.08rem', fontWeight: 700 }}>
+                365d <span className="rw-dark-cta-tag">CoinGecko</span> Crash Replay
+              </div>
+
+              {state.replayResult ? (
+                <div className="stack" style={{ gap: 8, marginTop: 12 }}>
+                  {(
+                    [
+                      state.replayResult.windows.d7,
+                      state.replayResult.windows.d30,
+                      state.replayResult.windows.d90,
+                    ] as const
+                  ).map((w) => (
+                    <button
+                      key={w.windowDays}
+                      type="button"
+                      onClick={() =>
+                        void applyAndRun({
+                          ...scenario,
+                          solDrawdownPct: Number(w.worstDrawdownPct.toFixed(1)),
+                        })
+                      }
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        padding: '8px 12px',
+                        borderRadius: 12,
+                        border: '1px solid rgba(255,255,255,0.14)',
+                        background: 'rgba(255,255,255,0.06)',
+                        color: '#ffffff',
+                        cursor: 'pointer',
+                        fontSize: '0.82rem',
+                      }}
+                    >
+                      <span className="row" style={{ gap: 6 }}>
+                        <TrendingDown size={13} /> Worst {w.windowDays}d
+                      </span>
+                      <span className="mono">−{w.worstDrawdownPct.toFixed(1)}%</span>
+                    </button>
+                  ))}
+                  <div style={{ fontSize: '0.72rem', color: '#9ca3af', lineHeight: 1.45, marginTop: 4 }}>
+                    30d 95% parametric: {state.replayResult.parametric30d.horizon95MovePct.d30.toFixed(1)}%.{' '}
+                    {state.replayResult.disclaimer}
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <p style={{ margin: '8px 0 14px', fontSize: '0.82rem', color: '#a1a7b5', lineHeight: 1.5 }}>
+                    Replay worst 7d, 30d, and 90d historical SOL peak-to-trough crashes against current reserves.
+                  </p>
+                  <button type="button" className="rw-blue-cta-btn" onClick={onLoadReplay}>
+                    <History size={15} /> Load 365d Replay
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
         </div>
 
-        {/* Right Stage: Before/After Delta Strip + Chart */}
+        {/* Right Stage: Pastel Before/After Delta Cards + Ice-Blue Chart */}
         <div className="stack" style={{ gap: 16 }}>
           {stressed && (
             <div className="grid-4">
-              <div className="card-surface">
-                <div className="muted" style={{ fontSize: '0.76rem' }}>
-                  Total Liquid
-                </div>
-                <div className="mono" style={{ fontSize: '1.25rem', fontWeight: 700, marginTop: 4 }}>
+              <div className="rw-pastel-card blue" style={{ minHeight: 110, padding: 16 }}>
+                <div className="muted" style={{ fontSize: '0.76rem' }}>Total Liquid</div>
+                <div className="mono" style={{ fontSize: '1.25rem', fontWeight: 800, marginTop: 4 }}>
                   ${stressed.valuation.totalUsd.toLocaleString()}
                 </div>
-                <div className="muted mono" style={{ fontSize: '0.75rem' }}>
+                <div className="muted mono" style={{ fontSize: '0.74rem', marginTop: 6 }}>
                   Base ${base.valuation.totalUsd.toLocaleString()}
                 </div>
               </div>
 
-              <div className="card-surface">
-                <div className="muted" style={{ fontSize: '0.76rem' }}>
-                  Stable Runway
-                </div>
-                <div className="mono" style={{ fontSize: '1.25rem', fontWeight: 700, color: '#34d399', marginTop: 4 }}>
+              <div className="rw-pastel-card lavender" style={{ minHeight: 110, padding: 16 }}>
+                <div className="muted" style={{ fontSize: '0.76rem' }}>Stable Runway</div>
+                <div className="mono" style={{ fontSize: '1.25rem', fontWeight: 800, color: '#15803d', marginTop: 4 }}>
                   {stressed.runway.stableDays?.toFixed(1) ?? '—'}d
                 </div>
-                <div className="muted mono" style={{ fontSize: '0.75rem' }}>
-                  Base {base.runway.stableDays?.toFixed(1) ?? '—'}d (
-                  {fmtDeltaDays(base.runway.stableDays, stressed.runway.stableDays)})
+                <div className="muted mono" style={{ fontSize: '0.74rem', marginTop: 6 }}>
+                  Base {base.runway.stableDays?.toFixed(1) ?? '—'}d ({fmtDeltaDays(base.runway.stableDays, stressed.runway.stableDays)})
                 </div>
               </div>
 
-              <div className="card-surface">
-                <div className="muted" style={{ fontSize: '0.76rem' }}>
-                  Market Runway
-                </div>
-                <div className="mono" style={{ fontSize: '1.25rem', fontWeight: 700, color: '#fcd34d', marginTop: 4 }}>
+              <div className="rw-pastel-card mint" style={{ minHeight: 110, padding: 16 }}>
+                <div className="muted" style={{ fontSize: '0.76rem' }}>Market Runway</div>
+                <div className="mono" style={{ fontSize: '1.25rem', fontWeight: 800, color: '#b45309', marginTop: 4 }}>
                   {stressed.runway.marketDays?.toFixed(1) ?? '—'}d
                 </div>
-                <div className="muted mono" style={{ fontSize: '0.75rem' }}>
-                  Base {base.runway.marketDays?.toFixed(1) ?? '—'}d (
-                  {fmtDeltaDays(base.runway.marketDays, stressed.runway.marketDays)})
+                <div className="muted mono" style={{ fontSize: '0.74rem', marginTop: 6 }}>
+                  Base {base.runway.marketDays?.toFixed(1) ?? '—'}d ({fmtDeltaDays(base.runway.marketDays, stressed.runway.marketDays)})
                 </div>
               </div>
 
-              <div className="card-surface">
-                <div className="muted" style={{ fontSize: '0.76rem' }}>
-                  Volatile Exposure
-                </div>
-                <div className="mono" style={{ fontSize: '1.25rem', fontWeight: 700, marginTop: 4 }}>
+              <div className="rw-pastel-card cream" style={{ minHeight: 110, padding: 16 }}>
+                <div className="muted" style={{ fontSize: '0.76rem' }}>Volatile Exposure</div>
+                <div className="mono" style={{ fontSize: '1.25rem', fontWeight: 800, marginTop: 4 }}>
                   {stressed.valuation.volatileExposurePct.toFixed(1)}%
                 </div>
-                <div className="muted mono" style={{ fontSize: '0.75rem' }}>
+                <div className="muted mono" style={{ fontSize: '0.74rem', marginTop: 6 }}>
                   Base {base.valuation.volatileExposurePct.toFixed(1)}%
                 </div>
               </div>
@@ -280,12 +278,12 @@ export function StressView({
             actually provide and whether exposure limits are breached.
           </div>
 
-          <div className="card">
-            <div className="between" style={{ marginBottom: 14 }}>
+          <div className="rw-portfolio-card" style={{ padding: 22 }}>
+            <div className="between" style={{ marginBottom: 8 }}>
               <div className="row">
-                <h3 style={{ margin: 0 }}>Cash-Flow Projection</h3>
+                <h3 className="rw-section-title" style={{ margin: 0 }}>Cash-Flow Projection</h3>
                 {state.snapshot.burn.hasConfirmedRevenue && (
-                  <label className="row" style={{ fontSize: '0.84rem', marginLeft: 8 }}>
+                  <label className="row" style={{ fontSize: '0.82rem', marginLeft: 8 }}>
                     <input
                       type="checkbox"
                       checked={includeRevenue}
@@ -295,12 +293,12 @@ export function StressView({
                   </label>
                 )}
               </div>
-              <div className="nav-pills">
+              <div className="nav-pills" style={{ background: '#ffffff' }}>
                 {([7, 30, 90] as const).map((h) => (
                   <button
                     key={h}
                     className={`nav-pill ${horizonDays === h ? 'active' : ''}`}
-                    style={{ padding: '4px 10px', fontSize: '0.8rem' }}
+                    style={{ padding: '4px 10px', fontSize: '0.78rem' }}
                     onClick={() => setHorizonDays(h)}
                   >
                     {h}d
@@ -308,6 +306,7 @@ export function StressView({
                 ))}
               </div>
             </div>
+
             <ProjectionChart
               series={chartSource.cashflow.stableSeries}
               horizonDays={horizonDays}

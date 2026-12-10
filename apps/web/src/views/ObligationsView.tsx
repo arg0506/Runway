@@ -1,9 +1,19 @@
 'use client';
 
 import { useState } from 'react';
-import { Check, ExternalLink, Pencil, Plus, RefreshCw, Trash2, TrendingUp, X } from 'lucide-react';
+import {
+  Check,
+  ExternalLink,
+  Flame,
+  ListChecks,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Trash2,
+  TrendingUp,
+  X,
+} from 'lucide-react';
 import type { Frequency, Obligation, ObligationCategory, RevenueStream } from '@runway/engine';
-import { DotMatrixText } from '../components/DotMatrixText.tsx';
 import type { AuthSession } from '../lib/types.ts';
 
 function EvidenceLinks({ signatures }: { signatures?: string[] | undefined }) {
@@ -193,30 +203,72 @@ export function ObligationsView({
     setShowAddRev(false);
   };
 
+  const confirmedOutflowTotal = confirmed
+    .filter((o) => o.active)
+    .reduce((sum, o) => sum + o.amountUsd, 0);
+
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+    <div className="stack" style={{ gap: 20 }}>
+      {/* Top Action & Pastel Summary Strip */}
       <div className="between">
-        <div>
-          <div className="eyebrow" style={{ marginBottom: 8 }}>Ledger &amp; Auto-Detection</div>
-          <DotMatrixText lines={['Obligations & Revenue']} as="h2" size="page" align="left" />
-          <div className="muted" style={{ fontSize: '0.86rem', marginTop: 8 }}>
-            Only <strong>Confirmed</strong> items affect burn and Net runway. Suggested items show their on-chain evidence.
-          </div>
+        <div className="muted" style={{ fontSize: '0.86rem' }}>
+          Only <strong>Confirmed</strong> items affect burn and runway. Suggested items include on-chain evidence links.
         </div>
         <div className="row">
           {session.mode !== 'sample' && (
-            <button className="btn" onClick={handleRefresh} disabled={refreshing}>
-              <RefreshCw size={15} /> {refreshing ? 'Scanning 120d…' : 'Scan 120d History'}
+            <button className="btn sm" onClick={handleRefresh} disabled={refreshing}>
+              <RefreshCw size={14} /> {refreshing ? 'Scanning 120d…' : 'Scan 120d History'}
             </button>
           )}
-          <button className="btn primary" onClick={() => setShowAdd((s) => !s)}>
-            <Plus size={15} /> Add obligation
+          <button className="btn primary sm" onClick={() => setShowAdd((s) => !s)}>
+            <Plus size={14} /> Add obligation
           </button>
         </div>
       </div>
 
+      <div className="rw-pastel-grid" style={{ height: 'auto' }}>
+        <div className="rw-pastel-card lavender" style={{ minHeight: 132 }}>
+          <div>
+            <div className="rw-pastel-val">{confirmed.length}</div>
+            <div className="rw-pastel-sub">Confirmed Obligations</div>
+          </div>
+          <div className="rw-pastel-foot" style={{ marginTop: 12 }}>
+            <span className="rw-tile-badge"><ListChecks size={16} /></span>
+            <span className="mono" style={{ fontSize: '0.78rem', fontWeight: 700 }}>
+              ${confirmedOutflowTotal.toLocaleString()} scheduled
+            </span>
+          </div>
+        </div>
+
+        <div className="rw-pastel-card cream" style={{ minHeight: 132 }}>
+          <div>
+            <div className="rw-pastel-val">{suggested.length}</div>
+            <div className="rw-pastel-sub">Pending Review Queue</div>
+          </div>
+          <div className="rw-pastel-foot" style={{ marginTop: 12 }}>
+            <span className="rw-tile-badge"><Flame size={16} /></span>
+            <span className="mono" style={{ fontSize: '0.78rem', fontWeight: 700, color: '#b45309' }}>
+              {suggested.length > 0 ? 'Needs review' : 'All reviewed'}
+            </span>
+          </div>
+        </div>
+
+        <div className="rw-pastel-card mint" style={{ minHeight: 132 }}>
+          <div>
+            <div className="rw-pastel-val">{confirmedRevs.length}</div>
+            <div className="rw-pastel-sub">Confirmed Revenue (0.7×)</div>
+          </div>
+          <div className="rw-pastel-foot" style={{ marginTop: 12 }}>
+            <span className="rw-tile-badge"><TrendingUp size={16} /></span>
+            <span className="mono" style={{ fontSize: '0.78rem', fontWeight: 700, color: '#15803d' }}>
+              {suggestedRevs.length} suggested
+            </span>
+          </div>
+        </div>
+      </div>
+
       {showAdd && (
-        <form onSubmit={handleCreate} className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <form onSubmit={handleCreate} className="card-surface stack" style={{ gap: 12 }}>
           <h3 style={{ margin: 0 }}>New recurring or one-time obligation</h3>
           <div className="grid-3">
             <label>
@@ -257,14 +309,14 @@ export function ObligationsView({
             </label>
           </div>
           <div className="row">
-            <button className="btn primary" type="submit">Save obligation</button>
-            <button className="btn" type="button" onClick={() => setShowAdd(false)}>Cancel</button>
+            <button className="btn primary sm" type="submit">Save obligation</button>
+            <button className="btn sm" type="button" onClick={() => setShowAdd(false)}>Cancel</button>
           </div>
         </form>
       )}
 
       {editingObl && (
-        <form onSubmit={handleSaveEdit} className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12, borderColor: 'rgba(20,184,166,0.5)' }}>
+        <form onSubmit={handleSaveEdit} className="card-surface stack" style={{ gap: 12, borderColor: '#5a9cf8' }}>
           <h3 style={{ margin: 0 }}>Edit obligation: {editingObl.name}</h3>
           <div className="grid-3">
             <label>
@@ -308,9 +360,9 @@ export function ObligationsView({
       )}
 
       {/* Suggested Obligations */}
-      <div className="card">
-        <div className="between" style={{ marginBottom: 12 }}>
-          <h3 style={{ margin: 0 }}>Suggested Obligations ({suggested.length})</h3>
+      <div className="card stack" style={{ gap: 12 }}>
+        <div className="between">
+          <h3 className="rw-section-title">Suggested Obligations ({suggested.length})</h3>
           {lowConfidenceSuggested.length > 0 && (
             <button className="btn sm" onClick={() => setShowLowConfidence((v) => !v)}>
               {showLowConfidence
@@ -320,11 +372,11 @@ export function ObligationsView({
           )}
         </div>
         {visibleSuggested.length === 0 ? (
-          <div className="muted" style={{ fontSize: '0.9rem' }}>
+          <div className="muted" style={{ fontSize: '0.88rem' }}>
             No pending suggestions. {session.mode !== 'sample' && 'Click "Scan 120d History" or add items manually.'}
           </div>
         ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <div className="stack" style={{ gap: 10 }}>
             {visibleSuggested.map((o) => (
               <div key={o.id} className="card-surface between" style={{ padding: 14 }}>
                 <div>
@@ -333,7 +385,7 @@ export function ObligationsView({
                     <span className="chip info">{o.confidence ?? 'MEDIUM'}</span>
                     <span className="chip watch">{o.frequency}</span>
                   </div>
-                  <div className="muted mono" style={{ fontSize: '0.84rem', marginTop: 4 }}>
+                  <div className="muted mono" style={{ fontSize: '0.82rem', marginTop: 4 }}>
                     ${o.amountUsd.toLocaleString()} {o.asset} · Next due: {o.nextDueDate} ·{' '}
                     <EvidenceLinks signatures={o.evidenceSignatures} />
                   </div>
@@ -356,10 +408,10 @@ export function ObligationsView({
       </div>
 
       {/* Confirmed Obligations */}
-      <div className="card">
-        <h3 style={{ margin: '0 0 12px' }}>Confirmed Obligations ({confirmed.length})</h3>
+      <div className="card stack" style={{ gap: 12 }}>
+        <h3 className="rw-section-title">Confirmed Obligations ({confirmed.length})</h3>
         {confirmed.length === 0 ? (
-          <div className="muted" style={{ fontSize: '0.9rem' }}>
+          <div className="muted" style={{ fontSize: '0.88rem' }}>
             No confirmed obligations yet. Empty history never invents numbers — confirm a suggestion or add an item manually.
           </div>
         ) : (
@@ -381,7 +433,7 @@ export function ObligationsView({
                   <tr key={o.id}>
                     <td>
                       <strong>{o.name}</strong>
-                      <div className="muted mono" style={{ fontSize: '0.78rem', marginTop: 2 }}>
+                      <div className="muted mono" style={{ fontSize: '0.76rem', marginTop: 2 }}>
                         {o.origin}{' '}
                         {o.evidenceSignatures?.length ? (
                           <>
@@ -421,14 +473,14 @@ export function ObligationsView({
         )}
       </div>
 
-      {/* Expected Revenue (P1) */}
-      <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      {/* Expected Revenue */}
+      <div className="card stack" style={{ gap: 14 }}>
         <div className="between">
           <div>
-            <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
-              <TrendingUp size={18} color="#2dd4bf" /> Expected Revenue (Net Runway)
+            <h3 className="rw-section-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <TrendingUp size={17} color="#15803d" /> Expected Revenue (Net Runway)
             </h3>
-            <div className="muted" style={{ fontSize: '0.84rem', marginTop: 4 }}>
+            <div className="muted" style={{ fontSize: '0.82rem', marginTop: 4 }}>
               Auto-detected inflows default to 0.7× trailing-90-day monthly average (30% conservatism haircut).
             </div>
           </div>
@@ -474,7 +526,7 @@ export function ObligationsView({
         )}
 
         {suggestedRevs.length > 0 && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <div className="stack" style={{ gap: 8 }}>
             <div className="muted" style={{ fontSize: '0.82rem' }}>Suggested inflows</div>
             {suggestedRevs.map((r) => (
               <div key={r.id} className="card-surface between" style={{ padding: 12 }}>

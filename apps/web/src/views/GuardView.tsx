@@ -1,7 +1,14 @@
 'use client';
 
-import { AlertTriangle, CheckCircle2, QrCode, Send, ShieldAlert, Wrench } from 'lucide-react';
-import { DotMatrixText } from '../components/DotMatrixText.tsx';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  QrCode,
+  Send,
+  ShieldAlert,
+  ShieldCheck,
+  Wrench,
+} from 'lucide-react';
 import type { ApiAlertRecord, AuthSession } from '../lib/types.ts';
 
 export function GuardView({
@@ -23,116 +30,144 @@ export function GuardView({
   const historyAlerts = alerts.filter((a) => a.status !== 'OPEN');
 
   return (
-    <div className="stack" style={{ gap: 18 }}>
+    <div className="stack" style={{ gap: 20 }}>
       <div className="between">
-        <div>
-          <div className="eyebrow" style={{ marginBottom: 8 }}>Runway Guard</div>
-          <DotMatrixText lines={['Policy Alerts & Fixes']} as="h2" size="page" align="left" />
-          <div className="muted" style={{ fontSize: '0.86rem', marginTop: 8 }}>
-            2-observation depeg checks, payroll lookahead monitoring, sized Jupiter swaps, and{' '}
-            <span className="mono">spendable_now</span>-guarded payouts.
-          </div>
+        <div className="muted" style={{ fontSize: '0.86rem' }}>
+          2-observation depeg checks, payroll lookahead monitoring, sized Jupiter swaps, and{' '}
+          <span className="mono">spendable_now</span>-guarded payouts.
         </div>
         <div className="row">
-          <button className="btn" onClick={onOpenSolanaPay}>
-            <QrCode size={15} /> Solana Pay URI
+          <button className="btn sm" onClick={onOpenSolanaPay}>
+            <QrCode size={14} /> Solana Pay URI
           </button>
-          <button className="btn" onClick={onOpenPay} disabled={session.mode === 'sample'}>
-            <Send size={15} /> New Payment
+          <button className="btn sm" onClick={onOpenPay} disabled={session.mode === 'sample'}>
+            <Send size={14} /> New Payment
           </button>
-          <button className="btn primary" onClick={() => onOpenFix(openAlerts[0]?.id)}>
-            <Wrench size={15} /> Sized Corrective Swap
+          <button className="btn primary sm" onClick={() => onOpenFix(openAlerts[0]?.id)}>
+            <Wrench size={14} /> Sized Corrective Swap
           </button>
         </div>
       </div>
 
-      {/* Open alerts */}
-      <div className="card stack" style={{ gap: 12 }}>
-        <div className="between">
-          <h3 style={{ margin: 0 }}>Open Alerts ({openAlerts.length})</h3>
-          {session.mode === 'watch' && (
-            <span className="chip info">Watch-only: Connect owner wallet to execute fixes</span>
+      {/* Top Bento Row: Open Alerts + Dark Jupiter Rebalance Hero */}
+      <div className="rw-bento-bottom">
+        {/* Open Alerts */}
+        <div className="card stack" style={{ gap: 14 }}>
+          <div className="between">
+            <h3 className="rw-section-title">Open Alerts ({openAlerts.length})</h3>
+            {session.mode === 'watch' && (
+              <span className="chip info">Watch-only: Connect owner wallet to act</span>
+            )}
+          </div>
+
+          {openAlerts.length === 0 ? (
+            <div className="row" style={{ color: '#15803d', padding: '12px 0' }}>
+              <CheckCircle2 size={18} />
+              <span>No open policy alerts. All monitored thresholds are clear.</span>
+            </div>
+          ) : (
+            <div className="stack" style={{ gap: 10 }}>
+              {openAlerts.map((a) => (
+                <div
+                  key={a.id}
+                  className={`card-surface between alert-rail ${a.severity === 'CRITICAL' ? '' : 'warning'}`}
+                >
+                  <div style={{ maxWidth: '68%' }}>
+                    <div className="row">
+                      {a.severity === 'CRITICAL' ? (
+                        <ShieldAlert size={16} color="#dc2626" />
+                      ) : (
+                        <AlertTriangle size={16} color="#d97706" />
+                      )}
+                      <strong>{a.type.replaceAll('_', ' ')}</strong>
+                      <span
+                        className={`chip ${
+                          a.severity === 'CRITICAL'
+                            ? 'critical'
+                            : a.severity === 'WARNING'
+                              ? 'watch'
+                              : 'info'
+                        }`}
+                      >
+                        {a.severity}
+                      </span>
+                    </div>
+                    <div className="muted" style={{ fontSize: '0.86rem', marginTop: 6 }}>
+                      {a.message}
+                    </div>
+                    <div className="muted mono" style={{ fontSize: '0.76rem', marginTop: 6 }}>
+                      Observed: {a.currentValue} · Policy threshold: {a.threshold}
+                    </div>
+                  </div>
+                  <div className="row">
+                    <button className="btn primary sm" onClick={() => onOpenFix(a.id)}>
+                      <Wrench size={13} /> Fix it
+                    </button>
+                    {session.mode !== 'sample' && (
+                      <button className="btn sm" onClick={() => void onDismiss(a.id)}>
+                        Snooze 6h
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
           )}
         </div>
 
-        {openAlerts.length === 0 ? (
-          <div className="row" style={{ color: '#86efac', padding: '8px 0' }}>
-            <CheckCircle2 size={18} />
-            <span>No open policy alerts. All monitored thresholds are clear.</span>
+        {/* Dark Rebalance Action Card */}
+        <div className="rw-dark-cta">
+          <div style={{ position: 'relative', zIndex: 2 }}>
+            <div style={{ fontSize: '1.3rem', fontWeight: 700, lineHeight: 1.3 }}>
+              Auto-sized <span className="rw-dark-cta-tag">Jupiter</span> rebalance &amp; payouts
+            </div>
+            <p style={{ margin: '10px 0 0', fontSize: '0.84rem', lineHeight: 1.55, color: '#a1a7b5' }}>
+              Swaps reserve <span className="mono">0.05 SOL</span> for gas, cap slippage at{' '}
+              <span className="mono">50 bps</span>, and simulate on Solana RPC before your wallet
+              ever signs.
+            </p>
           </div>
-        ) : (
-          <div className="stack" style={{ gap: 10 }}>
-            {openAlerts.map((a) => (
-              <div
-                key={a.id}
-                className={`card-surface between alert-rail ${a.severity === 'CRITICAL' ? '' : 'warning'}`}
-              >
-                <div style={{ maxWidth: '68%' }}>
-                  <div className="row">
-                    {a.severity === 'CRITICAL' ? (
-                      <ShieldAlert size={16} color="#fca5a5" />
-                    ) : (
-                      <AlertTriangle size={16} color="#fcd34d" />
-                    )}
-                    <strong>{a.type.replaceAll('_', ' ')}</strong>
-                    <span
-                      className={`chip ${
-                        a.severity === 'CRITICAL'
-                          ? 'critical'
-                          : a.severity === 'WARNING'
-                            ? 'watch'
-                            : 'info'
-                      }`}
-                    >
-                      {a.severity}
-                    </span>
-                  </div>
-                  <div className="muted" style={{ fontSize: '0.88rem', marginTop: 6 }}>
-                    {a.message}
-                  </div>
-                  <div className="muted mono" style={{ fontSize: '0.78rem', marginTop: 6 }}>
-                    Observed: {a.currentValue} · Policy threshold: {a.threshold}
-                  </div>
-                </div>
-                <div className="row">
-                  <button className="btn primary sm" onClick={() => onOpenFix(a.id)}>
-                    <Wrench size={13} /> Fix it
-                  </button>
-                  {session.mode !== 'sample' && (
-                    <button className="btn sm ghost" onClick={() => void onDismiss(a.id)}>
-                      Snooze 6h
-                    </button>
-                  )}
-                </div>
-              </div>
-            ))}
+          <div className="row" style={{ position: 'relative', zIndex: 2 }}>
+            <button
+              type="button"
+              className="rw-blue-cta-btn"
+              onClick={() => onOpenFix(openAlerts[0]?.id)}
+            >
+              <ShieldCheck size={15} /> Preview Corrective Swap
+            </button>
           </div>
-        )}
+        </div>
       </div>
 
       {/* History */}
       {historyAlerts.length > 0 && (
-        <div className="card">
-          <h3 style={{ margin: '0 0 12px' }}>Resolved / Snoozed ({historyAlerts.length})</h3>
-          <div className="stack" style={{ gap: 6 }}>
-            {historyAlerts.map((a) => (
-              <div
-                key={a.id}
-                className="between"
-                style={{ padding: '10px 0', borderBottom: '1px solid var(--border)' }}
-              >
-                <div>
-                  <span className="chip info" style={{ marginRight: 8 }}>
-                    {a.status}
-                  </span>
-                  <strong>{a.type.replaceAll('_', ' ')}</strong>
-                  <span className="muted"> — {a.message}</span>
-                </div>
-                <span className="muted mono" style={{ fontSize: '0.78rem' }}>
-                  {a.observedAt.slice(0, 16).replace('T', ' ')}
-                </span>
-              </div>
-            ))}
+        <div className="card stack" style={{ gap: 12 }}>
+          <h3 className="rw-section-title">Resolved / Snoozed ({historyAlerts.length})</h3>
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Status</th>
+                  <th>Alert</th>
+                  <th>Message</th>
+                  <th style={{ textAlign: 'right' }}>Observed</th>
+                </tr>
+              </thead>
+              <tbody>
+                {historyAlerts.map((a) => (
+                  <tr key={a.id}>
+                    <td>
+                      <span className="chip info">{a.status}</span>
+                    </td>
+                    <td><strong>{a.type.replaceAll('_', ' ')}</strong></td>
+                    <td className="muted">{a.message}</td>
+                    <td className="mono muted" style={{ textAlign: 'right' }}>
+                      {a.observedAt.slice(0, 16).replace('T', ' ')}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         </div>
       )}
