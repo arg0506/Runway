@@ -472,7 +472,10 @@ describe('Core API integration (CoinGecko proxy, detection, runway, stress, swap
       return new Response('{}', { status: 404 });
     };
 
-    const app = createApp(baseConfig, { fetchImpl: p1Fetch });
+    const app = createApp(baseConfig, {
+      fetchImpl: p1Fetch,
+      resolveHost: async () => ['93.184.216.34'],
+    });
     const headers = await ownerHeaders(app, wallet);
 
     // Detect both obligation and revenue
@@ -510,13 +513,24 @@ describe('Core API integration (CoinGecko proxy, detection, runway, stress, swap
     });
     assert.equal(badHook.statusCode, 400);
 
+    const privateHook = await app.inject({
+      method: 'PUT',
+      url: '/api/v1/subscriptions/webhook',
+      headers,
+      body: { webhook_url: 'https://127.0.0.1/hook' },
+    });
+    assert.equal(privateHook.statusCode, 400);
+
     const okHook = await app.inject({
       method: 'PUT',
       url: '/api/v1/subscriptions/webhook',
       headers,
-      body: { webhook_url: 'https://hooks.example.com/runway' },
+      body: { webhook_url: 'https://example.com/runway' },
     });
     assert.equal(okHook.statusCode, 200);
-    assert.equal(okHook.json().webhook_url, 'https://hooks.example.com/runway');
+    assert.equal(okHook.json().webhook_url, 'https://example.com/runway');
+    const signingSecret = okHook.json().signing_secret;
+    assert.equal(typeof signingSecret, 'string');
+    assert.equal(signingSecret.length, 64);
   });
 });

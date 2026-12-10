@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { DEFAULT_POLICY } from '@runway/engine';
@@ -227,9 +228,18 @@ export class AppDatabase {
       CREATE TABLE IF NOT EXISTS webhook_channels (
         wallet_address TEXT PRIMARY KEY,
         webhook_url TEXT NOT NULL,
+        secret TEXT,
         updated_at TEXT NOT NULL
       );
     `);
+
+    // Lightweight migration for databases created before signing secrets existed.
+    const webhookColumns = this.db
+      .prepare('PRAGMA table_info(webhook_channels)')
+      .all() as Array<{ name: string }>;
+    if (!webhookColumns.some((column) => column.name === 'secret')) {
+      this.db.exec('ALTER TABLE webhook_channels ADD COLUMN secret TEXT');
+    }
   }
 
   saveNonce(entry: Omit<StoredNonce, 'used'>): void {
@@ -425,19 +435,37 @@ export class AppDatabase {
     return row?.webhook_url ?? null;
   }
 
-  saveWebhookUrl(walletAddress: string, webhookUrl: string | null): string | null {
+  getOrCreateWebhookSecret(walletAddress: string): string | null {
+    const row = this.db
+      .prepare('SELECT secret FROM webhook_channels WHERE wallet_address = ?')
+      .get(walletAddress) as { secret: string | null } | undefined;
+    if (!row) return null;
+    if (row.secret) return row.secret;
+
+    const secret = randomBytes(32).toString('hex');
+    this.db
+      .prepare('UPDATE webhook_channels SET secret = ? WHERE wallet_address = ?')
+      .run(secret, walletAddress);
+    return secret;
+  }
+
+  saveWebhook(
+    walletAddress: string,
+    webhookUrl: string | null,
+  ): { webhookUrl: string | null; secret: string | null } {
     if (!webhookUrl) {
       this.db.prepare('DELETE FROM webhook_channels WHERE wallet_address = ?').run(walletAddress);
-      return null;
+      return { webhookUrl: null, secret: null };
     }
+    const secret = randomBytes(32).toString('hex');
     this.db
       .prepare(
-        `INSERT INTO webhook_channels (wallet_address, webhook_url, updated_at)
-         VALUES (?, ?, ?)
-         ON CONFLICT(wallet_address) DO UPDATE SET webhook_url = excluded.webhook_url, updated_at = excluded.updated_at`,
+        `INSERT INTO webhook_channels (wallet_address, webhook_url, secret, updated_at)
+         VALUES (?, ?, ?, ?)
+         ON CONFLICT(wallet_address) DO UPDATE SET webhook_url = excluded.webhook_url, secret = excluded.secret, updated_at = excluded.updated_at`,
       )
-      .run(walletAddress, webhookUrl, new Date().toISOString());
-    return webhookUrl;
+      .run(walletAddress, webhookUrl, secret, new Date().toISOString());
+    return { webhookUrl, secret };
   }
 
   listAlerts(walletAddress: string): StoredAlert[] {

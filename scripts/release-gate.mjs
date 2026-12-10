@@ -32,12 +32,13 @@ function assertCleanDirectory(dir, label, allowHeaderName = false) {
   const files = walkFiles(dir);
   const violations = [];
   for (const file of files) {
-    // Do not scan markdown docs, this scanner script, or gitignored local .env files
+    // Skip markdown docs (they may reference patterns like CG-* as examples),
+    // the scanner script, and local .env (not .env.example)
     const base = path.basename(file);
     if (
       file.endsWith('.md') ||
       file.endsWith('release-gate.mjs') ||
-      (label === 'repo-source' && (base === '.env' || (base.startsWith('.env.') && base !== '.env.example')))
+      (label === 'repo-source' && base === '.env' && base !== '.env.example')
     ) {
       continue;
     }

@@ -12,6 +12,7 @@ export interface AppConfig {
   vapidPrivateKey: string;
   vapidSubject: string;
   alertIntervalSeconds: number;
+  webhookAllowedHosts?: string[];
 }
 
 export function loadConfigFromEnv(env: NodeJS.ProcessEnv = process.env): AppConfig {
@@ -43,5 +44,9 @@ export function loadConfigFromEnv(env: NodeJS.ProcessEnv = process.env): AppConf
     vapidPrivateKey: env['VAPID_PRIVATE_KEY'] ?? '',
     vapidSubject: env['VAPID_SUBJECT'] ?? 'mailto:alerts@runwaytreasury.example',
     alertIntervalSeconds: Number(env['ALERT_INTERVAL_SECONDS'] ?? 300),
+    webhookAllowedHosts: (env['WEBHOOK_ALLOWED_HOSTS'] ?? '')
+      .split(',')
+      .map((host) => host.trim().toLowerCase())
+      .filter(Boolean),
   };
 }

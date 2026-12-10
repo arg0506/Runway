@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto';
 import {
   analyzeTreasury,
   evaluateDepegObservations,
@@ -137,20 +138,29 @@ export async function dispatchWebhookAlerts(
   const webhookUrl = db.getWebhookUrl(walletAddress);
   if (!webhookUrl || alerts.length === 0) return false;
   try {
+    const body = JSON.stringify({
+      service: 'runway-treasury',
+      wallet_address: walletAddress,
+      alerts: alerts.map((a) => ({
+        id: a.id,
+        type: a.type,
+        severity: a.severity,
+        message: a.message,
+        observed_at: a.observedAt,
+      })),
+    });
+
+    const headers: Record<string, string> = { 'content-type': 'application/json' };
+    const secret = db.getOrCreateWebhookSecret(walletAddress);
+    if (secret) {
+      const signature = createHmac('sha256', secret).update(body).digest('hex');
+      headers['x-runway-signature'] = `sha256=${signature}`;
+    }
+
     const res = await fetchImpl(webhookUrl, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        service: 'runway-treasury',
-        wallet_address: walletAddress,
-        alerts: alerts.map((a) => ({
-          id: a.id,
-          type: a.type,
-          severity: a.severity,
-          message: a.message,
-          observed_at: a.observedAt,
-        })),
-      }),
+      headers,
+      body,
     });
     return res.ok;
   } catch {
