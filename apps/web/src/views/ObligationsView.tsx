@@ -416,7 +416,7 @@ export function ObligationsView({
           </div>
         ) : (
           <div className="table-wrap">
-            <table>
+            <table className="rw-clean-table">
               <thead>
                 <tr>
                   <th>Name</th>
@@ -556,7 +556,7 @@ export function ObligationsView({
           </div>
         ) : (
           <div className="table-wrap">
-            <table>
+            <table className="rw-clean-table">
               <thead>
                 <tr>
                   <th>Stream</th>

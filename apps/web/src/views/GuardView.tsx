@@ -116,35 +116,37 @@ export function GuardView({
         </div>
 
         {/* Dark Rebalance Action Card */}
-        <div className="rw-dark-cta">
-          <div style={{ position: 'relative', zIndex: 2 }}>
-            <div style={{ fontSize: '1.3rem', fontWeight: 700, lineHeight: 1.3 }}>
-              Auto-sized <span className="rw-dark-cta-tag">Jupiter</span> rebalance &amp; payouts
+        <div className="rw-dark-cta-stack">
+          <div className="rw-dark-cta">
+            <div style={{ position: 'relative', zIndex: 2 }}>
+              <div style={{ fontSize: '1.3rem', fontWeight: 700, lineHeight: 1.3 }}>
+                Auto-sized <span className="rw-dark-cta-tag">Jupiter</span> rebalance &amp; payouts
+              </div>
+              <p style={{ margin: '10px 0 0', fontSize: '0.84rem', lineHeight: 1.55, color: '#a1a7b5' }}>
+                Swaps reserve <span className="mono">0.05 SOL</span> for gas, cap slippage at{' '}
+                <span className="mono">50 bps</span>, and simulate on Solana RPC before your wallet
+                ever signs.
+              </p>
             </div>
-            <p style={{ margin: '10px 0 0', fontSize: '0.84rem', lineHeight: 1.55, color: '#a1a7b5' }}>
-              Swaps reserve <span className="mono">0.05 SOL</span> for gas, cap slippage at{' '}
-              <span className="mono">50 bps</span>, and simulate on Solana RPC before your wallet
-              ever signs.
-            </p>
-          </div>
-          <div className="row" style={{ position: 'relative', zIndex: 2 }}>
-            <button
-              type="button"
-              className="rw-blue-cta-btn"
-              onClick={() => onOpenFix(openAlerts[0]?.id)}
-            >
-              <ShieldCheck size={15} /> Preview Corrective Swap
-            </button>
+            <div className="row" style={{ position: 'relative', zIndex: 2 }}>
+              <button
+                type="button"
+                className="rw-blue-cta-btn"
+                onClick={() => onOpenFix(openAlerts[0]?.id)}
+              >
+                <ShieldCheck size={15} /> Preview Corrective Swap
+              </button>
+            </div>
           </div>
         </div>
       </div>
 
       {/* History */}
       {historyAlerts.length > 0 && (
-        <div className="card stack" style={{ gap: 12 }}>
+        <div className="stack" style={{ gap: 10 }}>
           <h3 className="rw-section-title">Resolved / Snoozed ({historyAlerts.length})</h3>
           <div className="table-wrap">
-            <table>
+            <table className="rw-clean-table">
               <thead>
                 <tr>
                   <th>Status</th>
