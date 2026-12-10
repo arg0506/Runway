@@ -70,15 +70,27 @@ export function GuardView({
               {openAlerts.map((a) => (
                 <div
                   key={a.id}
-                  className={`card-surface between alert-rail ${a.severity === 'CRITICAL' ? '' : 'warning'}`}
+                  className={`between alert-rail ${a.severity === 'CRITICAL' ? '' : 'warning'}`}
+                  style={{ padding: '16px 18px', borderRadius: 16 }}
                 >
                   <div style={{ maxWidth: '68%' }}>
-                    <div className="row">
-                      {a.severity === 'CRITICAL' ? (
-                        <ShieldAlert size={16} color="#dc2626" />
-                      ) : (
-                        <AlertTriangle size={16} color="#d97706" />
-                      )}
+                    <div className="row" style={{ gap: 8 }}>
+                      <span
+                        className="rw-tile-badge"
+                        style={{
+                          width: 32,
+                          height: 32,
+                          borderRadius: 10,
+                          background: a.severity === 'CRITICAL' ? '#fee2e2' : '#fef3c7',
+                          color: a.severity === 'CRITICAL' ? '#dc2626' : '#d97706',
+                        }}
+                      >
+                        {a.severity === 'CRITICAL' ? (
+                          <ShieldAlert size={16} />
+                        ) : (
+                          <AlertTriangle size={16} />
+                        )}
+                      </span>
                       <strong>{a.type.replaceAll('_', ' ')}</strong>
                       <span
                         className={`chip ${
@@ -92,10 +104,10 @@ export function GuardView({
                         {a.severity}
                       </span>
                     </div>
-                    <div className="muted" style={{ fontSize: '0.86rem', marginTop: 6 }}>
+                    <div className="muted" style={{ fontSize: '0.84rem', marginTop: 8, lineHeight: 1.45 }}>
                       {a.message}
                     </div>
-                    <div className="muted mono" style={{ fontSize: '0.76rem', marginTop: 6 }}>
+                    <div className="muted mono" style={{ fontSize: '0.74rem', marginTop: 6 }}>
                       Observed: {a.currentValue} · Policy threshold: {a.threshold}
                     </div>
                   </div>

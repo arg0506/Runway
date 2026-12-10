@@ -11,6 +11,24 @@ interface ProjectionChartProps {
   compact?: boolean;
 }
 
+function buildSmoothPath(pts: Array<{ x: number; y: number }>): string {
+  if (pts.length === 0) return '';
+  if (pts.length === 1) return `M ${pts[0]!.x.toFixed(1)} ${pts[0]!.y.toFixed(1)}`;
+  let d = `M ${pts[0]!.x.toFixed(1)} ${pts[0]!.y.toFixed(1)}`;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[Math.max(0, i - 1)]!;
+    const p1 = pts[i]!;
+    const p2 = pts[i + 1]!;
+    const p3 = pts[Math.min(pts.length - 1, i + 2)]!;
+    const cp1x = p1.x + (p2.x - p0.x) / 7;
+    const cp1y = p1.y + (p2.y - p0.y) / 7;
+    const cp2x = p2.x - (p3.x - p1.x) / 7;
+    const cp2y = p2.y - (p3.y - p1.y) / 7;
+    d += ` C ${cp1x.toFixed(1)} ${cp1y.toFixed(1)}, ${cp2x.toFixed(1)} ${cp2y.toFixed(1)}, ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
+  }
+  return d;
+}
+
 export function ProjectionChart({
   series,
   horizonDays,
@@ -24,10 +42,10 @@ export function ProjectionChart({
 
   const width = compact ? 520 : 760;
   const height = compact ? 185 : 255;
-  const padL = compact ? 14 : 64;
-  const padR = 16;
-  const padT = 38;
-  const padB = compact ? 18 : 30;
+  const padL = compact ? 12 : 64;
+  const padR = 14;
+  const padT = 40;
+  const padB = compact ? 16 : 30;
 
   const values = visible.flatMap((p) => [p.stableBalanceUsd, p.marketBalanceUsd, 0]);
   const minVal = Math.min(...values);
@@ -39,15 +57,21 @@ export function ProjectionChart({
   const yFor = (val: number) =>
     padT + ((maxVal - val) / range) * (height - padT - padB);
 
-  const stablePath = visible
-    .map((p, idx) => `${idx === 0 ? 'M' : 'L'} ${xFor(p.dayOffset).toFixed(1)} ${yFor(p.stableBalanceUsd).toFixed(1)}`)
-    .join(' ');
-  const marketPath = visible
-    .map((p, idx) => `${idx === 0 ? 'M' : 'L'} ${xFor(p.dayOffset).toFixed(1)} ${yFor(p.marketBalanceUsd).toFixed(1)}`)
-    .join(' ');
+  const stablePts = visible.map((p) => ({
+    x: xFor(p.dayOffset),
+    y: yFor(p.stableBalanceUsd),
+  }));
+  const marketPts = visible.map((p) => ({
+    x: xFor(p.dayOffset),
+    y: yFor(p.marketBalanceUsd),
+  }));
 
+  const stablePath = buildSmoothPath(stablePts);
+  const marketPath = buildSmoothPath(marketPts);
+
+  const bottomY = height - padB;
   const zeroY = yFor(0);
-  const stableAreaPath = `${stablePath} L ${xFor(visible[visible.length - 1]!.dayOffset).toFixed(1)} ${zeroY.toFixed(1)} L ${xFor(visible[0]!.dayOffset).toFixed(1)} ${zeroY.toFixed(1)} Z`;
+  const stableAreaPath = `${stablePath} L ${stablePts[stablePts.length - 1]!.x.toFixed(1)} ${bottomY.toFixed(1)} L ${stablePts[0]!.x.toFixed(1)} ${bottomY.toFixed(1)} Z`;
 
   const defaultIdx =
     stableUnderfundedDay !== null && stableUnderfundedDay <= horizonDays
@@ -59,9 +83,9 @@ export function ProjectionChart({
 
   const activeX = xFor(activePoint.dayOffset);
   const activeY = yFor(activePoint.stableBalanceUsd);
-  const pillW = 136;
+  const pillW = 142;
   const pillX = Math.max(padL, Math.min(width - padR - pillW, activeX - pillW / 2));
-  const pillY = Math.max(4, activeY - 34);
+  const pillY = Math.max(4, activeY - 36);
   const pillLabel = `D+${activePoint.dayOffset} · ${activePoint.stableBalanceUsd < 0 ? '-' : ''}$${Math.abs(Math.round(activePoint.stableBalanceUsd)).toLocaleString()}`;
 
   return (
@@ -94,17 +118,22 @@ export function ProjectionChart({
           width: '100%',
           height: 'auto',
           touchAction: 'pan-y',
+          overflow: 'visible',
         }}
         onMouseLeave={() => setHoveredIdx(null)}
       >
         <defs>
           <linearGradient id="rwBlueFill" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#5a9cf8" stopOpacity="0.24" />
-            <stop offset="100%" stopColor="#5a9cf8" stopOpacity="0.01" />
+            <stop offset="0%" stopColor="#5a9cf8" stopOpacity="0.26" />
+            <stop offset="85%" stopColor="#5a9cf8" stopOpacity="0.03" />
+            <stop offset="100%" stopColor="#5a9cf8" stopOpacity="0" />
           </linearGradient>
+          <filter id="rwPillShadow" x="-20%" y="-20%" width="140%" height="160%">
+            <feDropShadow dx="0" dy="5" stdDeviation="5" floodColor="#111318" floodOpacity="0.22" />
+          </filter>
         </defs>
 
-        {/* Zero line (subtle in compact view) */}
+        {/* Zero line */}
         <line
           x1={padL}
           x2={width - padR}
@@ -130,7 +159,7 @@ export function ProjectionChart({
           </>
         )}
 
-        {/* Shaded area + lines */}
+        {/* Shaded area + smooth curves */}
         <path d={stableAreaPath} fill="url(#rwBlueFill)" />
         {!compact && (
           <path
@@ -142,29 +171,30 @@ export function ProjectionChart({
             strokeOpacity="0.65"
           />
         )}
-        <path d={stablePath} fill="none" stroke="#5a9cf8" strokeWidth="2.2" strokeLinecap="round" />
+        <path d={stablePath} fill="none" stroke="#5a9cf8" strokeWidth="2.3" strokeLinecap="round" />
 
-        {/* Vertical dashed guide & dark pill callout (matches reference card) */}
+        {/* Vertical dashed guide & floating dark pill callout */}
         <line
           x1={activeX}
           x2={activeX}
           y1={pillY + 24}
-          y2={height - padB}
+          y2={bottomY}
           stroke="rgba(17, 19, 24, 0.16)"
           strokeDasharray="3 3"
           strokeWidth="1"
         />
-        <circle cx={activeX} cy={activeY} r="5.5" fill="#5a9cf8" stroke="#ffffff" strokeWidth="2" />
+        <circle cx={activeX} cy={activeY} r="8" fill="rgba(90, 156, 248, 0.22)" />
+        <circle cx={activeX} cy={activeY} r="5" fill="#5a9cf8" stroke="#ffffff" strokeWidth="2.2" />
 
-        <g>
-          <rect x={pillX} y={pillY} width={pillW} height="24" rx="12" fill="#111318" />
+        <g filter="url(#rwPillShadow)">
+          <rect x={pillX} y={pillY} width={pillW} height="25" rx="12.5" fill="#111318" />
           <polygon
-            points={`${Math.max(pillX + 12, Math.min(pillX + pillW - 12, activeX)) - 4},${pillY + 24} ${Math.max(pillX + 12, Math.min(pillX + pillW - 12, activeX)) + 4},${pillY + 24} ${Math.max(pillX + 12, Math.min(pillX + pillW - 12, activeX))},${pillY + 29}`}
+            points={`${Math.max(pillX + 12, Math.min(pillX + pillW - 12, activeX)) - 4},${pillY + 25} ${Math.max(pillX + 12, Math.min(pillX + pillW - 12, activeX)) + 4},${pillY + 25} ${Math.max(pillX + 12, Math.min(pillX + pillW - 12, activeX))},${pillY + 30}`}
             fill="#111318"
           />
           <text
             x={pillX + pillW / 2}
-            y={pillY + 15.5}
+            y={pillY + 16}
             textAnchor="middle"
             fill="#ffffff"
             fontSize="11"
@@ -198,10 +228,11 @@ export function ProjectionChart({
           <rect
             key={p.dayOffset}
             x={xFor(p.dayOffset) - (width - padL - padR) / (2 * Math.max(1, horizonDays))}
-            y={padT - 10}
+            y={padT - 12}
             width={(width - padL - padR) / Math.max(1, horizonDays)}
-            height={height - padT - padB + 10}
+            height={height - padT - padB + 12}
             fill="transparent"
+            style={{ cursor: 'crosshair' }}
             onMouseEnter={() => setHoveredIdx(idx)}
             onClick={() => setHoveredIdx(idx)}
           />

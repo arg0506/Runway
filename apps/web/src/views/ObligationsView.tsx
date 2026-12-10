@@ -378,16 +378,40 @@ export function ObligationsView({
         ) : (
           <div className="stack" style={{ gap: 10 }}>
             {visibleSuggested.map((o) => (
-              <div key={o.id} className="card-surface between" style={{ padding: 14 }}>
-                <div>
-                  <div className="row">
-                    <strong>{o.name}</strong>
-                    <span className="chip info">{o.confidence ?? 'MEDIUM'}</span>
-                    <span className="chip watch">{o.frequency}</span>
-                  </div>
-                  <div className="muted mono" style={{ fontSize: '0.82rem', marginTop: 4 }}>
-                    ${o.amountUsd.toLocaleString()} {o.asset} · Next due: {o.nextDueDate} ·{' '}
-                    <EvidenceLinks signatures={o.evidenceSignatures} />
+              <div
+                key={o.id}
+                className="between"
+                style={{
+                  padding: '14px 16px',
+                  borderRadius: 16,
+                  background: '#f8fafc',
+                  border: '1px solid rgba(17, 19, 24, 0.07)',
+                }}
+              >
+                <div className="row" style={{ gap: 12 }}>
+                  <span
+                    className="rw-tile-badge"
+                    style={{
+                      width: 38,
+                      height: 38,
+                      background: '#ece6fa',
+                      color: '#5b21b6',
+                      fontWeight: 800,
+                      fontSize: '0.72rem',
+                    }}
+                  >
+                    {o.category.slice(0, 3)}
+                  </span>
+                  <div>
+                    <div className="row" style={{ gap: 8 }}>
+                      <strong>{o.name}</strong>
+                      <span className="chip info">{o.confidence ?? 'MEDIUM'}</span>
+                      <span className="chip watch">{o.frequency}</span>
+                    </div>
+                    <div className="muted mono" style={{ fontSize: '0.8rem', marginTop: 4 }}>
+                      ${o.amountUsd.toLocaleString()} {o.asset} · Next due: {o.nextDueDate} ·{' '}
+                      <EvidenceLinks signatures={o.evidenceSignatures} />
+                    </div>
                   </div>
                 </div>
                 <div className="row">

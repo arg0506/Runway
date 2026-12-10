@@ -152,6 +152,12 @@ export function HomeView({
       assumptions: ['Revenue is excluded by default for conservative payroll safety.'],
     });
 
+  const totalFormatted = snapshot.valuation.totalUsd.toLocaleString(undefined, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+  const [totalWhole, totalCents = '00'] = totalFormatted.split('.');
+
   return (
     <div className="stack" style={{ gap: 26 }}>
       {dataQuality.error && (
@@ -173,9 +179,10 @@ export function HomeView({
             <div className="between" style={{ alignItems: 'flex-start' }}>
               <div>
                 <div className="rw-hero-figure">
-                  ${snapshot.valuation.totalUsd.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  ${totalWhole}
+                  <span className="rw-hero-cents">.{totalCents}</span>
                 </div>
-                <div className="muted" style={{ fontSize: '0.82rem', marginTop: 2 }}>
+                <div className="muted" style={{ fontSize: '0.82rem', marginTop: 4 }}>
                   Treasury balance
                 </div>
               </div>
@@ -269,7 +276,7 @@ export function HomeView({
                 </button>
               </div>
               <div className="rw-pastel-foot">
-                <span className="rw-tile-badge">
+                <span className="rw-tile-badge" style={{ color: '#5b21b6' }}>
                   <ShieldCheck size={18} />
                 </span>
                 <span
@@ -314,7 +321,7 @@ export function HomeView({
                 </button>
               </div>
               <div className="rw-pastel-foot">
-                <span className="rw-tile-badge">
+                <span className="rw-tile-badge" style={{ color: '#15803d' }}>
                   <TrendingUp size={18} />
                 </span>
                 <span className="mono" style={{ fontSize: '0.8rem', fontWeight: 700, color: '#15803d' }}>
@@ -344,7 +351,7 @@ export function HomeView({
                 </button>
               </div>
               <div className="rw-pastel-foot">
-                <span className="rw-tile-badge">
+                <span className="rw-tile-badge" style={{ color: '#b45309' }}>
                   <Flame size={18} />
                 </span>
                 <span
@@ -424,19 +431,19 @@ export function HomeView({
 
               <button
                 type="button"
-                className="btn sm ghost"
+                className="btn sm"
                 onClick={() => setShowBrief((s) => !s)}
                 title="Toggle executive brief"
               >
-                <FileText size={14} /> Brief
+                <FileText size={13} /> Brief
               </button>
               <button
                 type="button"
-                className="btn sm ghost"
+                className="btn sm"
                 onClick={handleExportCsv}
                 title="Export CSV report"
               >
-                <Download size={14} /> CSV
+                <Download size={13} /> CSV
               </button>
             </div>
           </div>
@@ -458,8 +465,20 @@ export function HomeView({
                     <tr key={h.mint}>
                       <td>
                         <div className="row" style={{ gap: 12 }}>
-                          <span className={`rw-asset-icon ${h.isStablecoin ? 'stable' : ''}`}>
-                            {h.symbol.slice(0, 3)}
+                          <span
+                            className={`rw-asset-icon ${
+                              h.symbol.toUpperCase() === 'USDC'
+                                ? 'usdc'
+                                : h.symbol.toUpperCase() === 'USDT'
+                                  ? 'usdt'
+                                  : h.symbol.toUpperCase() === 'SOL' || h.symbol.toUpperCase() === 'WSOL'
+                                    ? 'sol'
+                                    : h.isStablecoin
+                                      ? 'stable'
+                                      : ''
+                            }`}
+                          >
+                            {h.symbol.slice(0, 4)}
                           </span>
                           <div>
                             <div style={{ fontWeight: 700, fontSize: '0.9rem' }}>{h.name ?? h.symbol}</div>
