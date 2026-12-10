@@ -1,7 +1,7 @@
 'use client';
 
-import { useTreasury } from '../../context/TreasuryContext.tsx';
-import { ConnectView } from '../../views/ConnectView.tsx';
+import { useTreasury } from '../../../context/TreasuryContext.tsx';
+import { ConnectView } from '../../../views/ConnectView.tsx';
 
 export default function AppEntryPage() {
   const {

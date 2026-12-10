@@ -9,6 +9,30 @@ import type { AppConfig } from './config.ts';
 
 const SPL_TOKEN_PROGRAM_ID = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA';
 
+const KNOWN_SOLANA_MINTS: Record<string, { symbol: string; name: string }> = {
+  [USDC_MINT]: { symbol: 'USDC', name: 'USD Coin' },
+  [USDT_MINT]: { symbol: 'USDT', name: 'Tether USD' },
+  '2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo': { symbol: 'PYUSD', name: 'PayPal USD' },
+  HzwqbKZw8HxMN6bF2yFZNrht3c2iXXzpKcFu7uBEDKtr: { symbol: 'EURC', name: 'Euro Coin' },
+  A1KLoBrKBde8Ty9qtNQUtq3C2ortoC3u7twggz7sEto6: { symbol: 'USDY', name: 'Ondo US Dollar Yield' },
+  USDSwr9ApdHk5bvJKMjzff41FfuX8bSxdKcR81vTwcA: { symbol: 'USDS', name: 'Sky Dollar' },
+  '2u1tszSeqZ3qBWF3uNGPFc8TzMk2tdiwknnRMWGWjGWH': { symbol: 'USDG', name: 'Global Dollar' },
+  mSoLzYCxHdYgdzU16g5QSh3i5K3z3KZK7ytfqcJm7So: { symbol: 'mSOL', name: 'Marinade Staked SOL' },
+  J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn: { symbol: 'JitoSOL', name: 'Jito Staked SOL' },
+  bSo13r4TkiE4KumL71LsHTPpL2euBYLFx6h9HP3piy1: { symbol: 'bSOL', name: 'BlazeStake Staked SOL' },
+  JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN: { symbol: 'JUP', name: 'Jupiter' },
+  '27G8MtK7VtTcCHkpASjSDdkWWYfoqT6ggEuKidVJidD4': { symbol: 'JLP', name: 'Jupiter Perps LP' },
+  DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263: { symbol: 'BONK', name: 'Bonk' },
+  '4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R': { symbol: 'RAY', name: 'Raydium' },
+  orcaEKTdK7LKz57vaAYr9QeNsVEPfiu6QeMU1kektZE: { symbol: 'ORCA', name: 'Orca' },
+  HZ1JovNiVvGrGNiiYvEozEVgZ58xaU3RKwX8eACQBCt3: { symbol: 'PYTH', name: 'Pyth Network' },
+  EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm: { symbol: 'WIF', name: 'dogwifhat' },
+  rndrizKT3MK1iimdxRdWabcF7Zg7AR5T4nud4EkHBof: { symbol: 'RENDER', name: 'Render Token' },
+  hntyVP6YFm1Hg25TN9WGLqM12b8TQmcknKrdu1oxWux: { symbol: 'HNT', name: 'Helium' },
+  '3NZ9JMVBmGAqocybic2c7LQCJScmgsAZ6vQqTDzcqmJh': { symbol: 'WBTC', name: 'Wrapped Bitcoin' },
+  '7vfCXTUXx5WJV5JADk17DUJ4ksgau7utNKj4b963voxs': { symbol: 'WETH', name: 'Wrapped Ether' },
+};
+
 export interface SimulationResult {
   ok: boolean;
   err: unknown;
@@ -89,12 +113,13 @@ export class SolanaRpcClient {
       const uiAmount = Number(info?.tokenAmount?.uiAmount ?? 0);
       if (!mint || !Number.isFinite(uiAmount) || uiAmount <= 0) continue;
 
-      const symbol =
-        mint === USDC_MINT ? 'USDC' : mint === USDT_MINT ? 'USDT' : `${mint.slice(0, 4)}…`;
+      const meta = KNOWN_SOLANA_MINTS[mint];
+      const symbol = meta?.symbol ?? `${mint.slice(0, 4)}…`;
 
       holdings.push({
         mint,
         symbol,
+        ...(meta ? { name: meta.name } : {}),
         amount: uiAmount,
         priceUsd: null,
         isStablecoin: ALLOWLISTED_STABLECOIN_MINTS.has(mint),

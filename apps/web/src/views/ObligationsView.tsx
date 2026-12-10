@@ -14,6 +14,8 @@ import {
   X,
 } from 'lucide-react';
 import type { Frequency, Obligation, ObligationCategory, RevenueStream } from '@runway/engine';
+import { AssetLogo } from '../components/AssetLogo.tsx';
+import { CoinGeckoAttribution } from '../components/BrandLogo.tsx';
 import type { AuthSession } from '../lib/types.ts';
 
 function EvidenceLinks({ signatures }: { signatures?: string[] | undefined }) {
@@ -408,8 +410,13 @@ export function ObligationsView({
                       <span className="chip info">{o.confidence ?? 'MEDIUM'}</span>
                       <span className="chip watch">{o.frequency}</span>
                     </div>
-                    <div className="muted mono" style={{ fontSize: '0.8rem', marginTop: 4 }}>
-                      ${o.amountUsd.toLocaleString()} {o.asset} · Next due: {o.nextDueDate} ·{' '}
+                    <div className="muted mono row" style={{ fontSize: '0.8rem', marginTop: 4, gap: 6, flexWrap: 'wrap' }}>
+                      <span>${o.amountUsd.toLocaleString()}</span>
+                      <span className="row" style={{ gap: 4 }}>
+                        <AssetLogo symbol={o.asset} size={16} />
+                        <span>{o.asset}</span>
+                      </span>
+                      <span>· Next due: {o.nextDueDate} ·</span>
                       <EvidenceLinks signatures={o.evidenceSignatures} />
                     </div>
                   </div>
@@ -467,7 +474,14 @@ export function ObligationsView({
                       </div>
                     </td>
                     <td>{o.category}</td>
-                    <td className="mono">${o.amountUsd.toLocaleString()}</td>
+                    <td className="mono">
+                      <span className="row" style={{ gap: 7 }}>
+                        <AssetLogo symbol={o.asset} size={18} />
+                        <span>
+                          ${o.amountUsd.toLocaleString()} {o.asset}
+                        </span>
+                      </span>
+                    </td>
                     <td>{o.frequency}</td>
                     <td className="mono">{o.nextDueDate}</td>
                     <td>
@@ -594,7 +608,14 @@ export function ObligationsView({
                 {confirmedRevs.map((r) => (
                   <tr key={r.id}>
                     <td><strong>{r.name}</strong></td>
-                    <td className="mono">${r.monthlyAmountUsd.toLocaleString()}</td>
+                    <td className="mono">
+                      <span className="row" style={{ gap: 7 }}>
+                        <AssetLogo symbol={r.asset} size={18} />
+                        <span>
+                          ${r.monthlyAmountUsd.toLocaleString()} {r.asset}
+                        </span>
+                      </span>
+                    </td>
                     <td>{r.frequency}</td>
                     <td>
                       <button
@@ -616,6 +637,11 @@ export function ObligationsView({
             </table>
           </div>
         )}
+      </div>
+
+      <div className="between muted" style={{ fontSize: '0.74rem', paddingTop: 2 }}>
+        <CoinGeckoAttribution label="Data by CoinGecko" suffix="· 120d transfer history & spot valuation" />
+        <span>Recurring burn and cadence detection computed by Runway Treasury.</span>
       </div>
     </div>
   );

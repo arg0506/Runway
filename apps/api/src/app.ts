@@ -146,7 +146,7 @@ export function createApp(config: AppConfig, deps: AppDependencies = {}) {
     const originHeader = req.headers['origin'];
     const origin = Array.isArray(originHeader) ? originHeader[0] : originHeader;
     const isLocalDevOrigin =
-      origin === 'http://localhost:5173' || origin === 'http://127.0.0.1:5173';
+      typeof origin === 'string' && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
     const corsOrigin =
       origin && (config.allowedOrigins.includes(origin) || (config.siwsDomain.startsWith('localhost:') && isLocalDevOrigin))
         ? origin
@@ -230,8 +230,8 @@ export function createApp(config: AppConfig, deps: AppDependencies = {}) {
           throw new HttpError(400, 'INVALID_ADDRESS', 'Invalid Solana address.');
         }
         const allowedDomains = [config.siwsDomain];
-        if (config.siwsDomain === 'localhost:5173') {
-          allowedDomains.push('127.0.0.1:5173');
+        if (config.siwsDomain.startsWith('localhost:')) {
+          allowedDomains.push(config.siwsDomain.replace(/^localhost:/, '127.0.0.1:'));
         }
         if (!allowedDomains.some((d) => body.message!.includes(`Domain: ${d}`))) {
           throw new HttpError(401, 'INVALID_DOMAIN', 'SIWS domain mismatch.');
@@ -418,7 +418,7 @@ export function createApp(config: AppConfig, deps: AppDependencies = {}) {
 
       // ---- OBLIGATIONS, REVENUES & DETECTION ----
       if (method === 'POST' && pathname === '/api/v1/detect/refresh') {
-        const claims = requireAuth(req.headers);
+        const claims = requireAuth(req.headers, 'owner');
         const { transfers, observedAt, warning } = await coingecko.getWalletTransfers(claims.sub);
         const detection = detectRecurringFlows({
           walletAddress: claims.sub,
@@ -514,7 +514,7 @@ export function createApp(config: AppConfig, deps: AppDependencies = {}) {
       }
 
       if (method === 'POST' && pathname === '/api/v1/obligations') {
-        const claims = requireAuth(req.headers);
+        const claims = requireAuth(req.headers, 'owner');
         const body = (req.body ?? {}) as Record<string, unknown>;
         const amountUsd = Number(body['amount_usd'] ?? body['amountUsd'] ?? 0);
         if (!Number.isFinite(amountUsd) || amountUsd <= 0) {
@@ -542,7 +542,7 @@ export function createApp(config: AppConfig, deps: AppDependencies = {}) {
 
       const confirmMatch = pathname.match(/^\/api\/v1\/obligations\/([^/]+)\/confirm$/);
       if (method === 'POST' && confirmMatch) {
-        const claims = requireAuth(req.headers);
+        const claims = requireAuth(req.headers, 'owner');
         const id = decodeURIComponent(confirmMatch[1]!);
         const existing = db.listObligations(claims.sub).find((o) => o.id === id);
         if (!existing) {
@@ -566,7 +566,7 @@ export function createApp(config: AppConfig, deps: AppDependencies = {}) {
 
       const oblIdMatch = pathname.match(/^\/api\/v1\/obligations\/([^/]+)$/);
       if (oblIdMatch && (method === 'PUT' || method === 'DELETE')) {
-        const claims = requireAuth(req.headers);
+        const claims = requireAuth(req.headers, 'owner');
         const id = decodeURIComponent(oblIdMatch[1]!);
         if (method === 'DELETE') {
           const deleted = db.deleteObligation(claims.sub, id);
@@ -599,7 +599,7 @@ export function createApp(config: AppConfig, deps: AppDependencies = {}) {
       }
 
       if (method === 'POST' && pathname === '/api/v1/revenues') {
-        const claims = requireAuth(req.headers);
+        const claims = requireAuth(req.headers, 'owner');
         const body = (req.body ?? {}) as Record<string, unknown>;
         const monthlyAmountUsd = Number(body['monthly_amount_usd'] ?? body['monthlyAmountUsd'] ?? 0);
         if (!Number.isFinite(monthlyAmountUsd) || monthlyAmountUsd <= 0) {
@@ -625,7 +625,7 @@ export function createApp(config: AppConfig, deps: AppDependencies = {}) {
 
       const revConfirmMatch = pathname.match(/^\/api\/v1\/revenues\/([^/]+)\/confirm$/);
       if (method === 'POST' && revConfirmMatch) {
-        const claims = requireAuth(req.headers);
+        const claims = requireAuth(req.headers, 'owner');
         const id = decodeURIComponent(revConfirmMatch[1]!);
         const existing = db.listRevenues(claims.sub).find((r) => r.id === id);
         if (!existing) throw new HttpError(404, 'NOT_FOUND', 'Revenue stream not found.');
@@ -646,7 +646,7 @@ export function createApp(config: AppConfig, deps: AppDependencies = {}) {
 
       const revIdMatch = pathname.match(/^\/api\/v1\/revenues\/([^/]+)$/);
       if (revIdMatch && (method === 'PUT' || method === 'DELETE')) {
-        const claims = requireAuth(req.headers);
+        const claims = requireAuth(req.headers, 'owner');
         const id = decodeURIComponent(revIdMatch[1]!);
         if (method === 'DELETE') {
           const deleted = db.deleteRevenue(claims.sub, id);
@@ -684,7 +684,7 @@ export function createApp(config: AppConfig, deps: AppDependencies = {}) {
 
       const dismissMatch = pathname.match(/^\/api\/v1\/alerts\/([^/]+)\/dismiss$/);
       if (method === 'POST' && dismissMatch) {
-        const claims = requireAuth(req.headers);
+        const claims = requireAuth(req.headers, 'owner');
         const id = decodeURIComponent(dismissMatch[1]!);
         const policy = db.getPolicy(claims.sub);
         const cooldownUntil = new Date(
@@ -701,7 +701,10 @@ export function createApp(config: AppConfig, deps: AppDependencies = {}) {
 
       // ---- POLICY & PUSH SUBSCRIPTIONS ----
       if (pathname === '/api/v1/policy' && (method === 'GET' || method === 'PUT')) {
-        const claims = requireAuth(req.headers);
+        const claims =
+          method === 'PUT'
+            ? requireAuth(req.headers, 'owner')
+            : requireAuth(req.headers);
         if (method === 'GET') {
           return {
             statusCode: 200,
@@ -728,7 +731,7 @@ export function createApp(config: AppConfig, deps: AppDependencies = {}) {
       }
 
       if (method === 'POST' && pathname === '/api/v1/subscriptions/push') {
-        const claims = requireAuth(req.headers);
+        const claims = requireAuth(req.headers, 'owner');
         const body = (req.body ?? {}) as {
           endpoint?: string;
           keys?: { p256dh?: string; auth?: string };
@@ -751,7 +754,7 @@ export function createApp(config: AppConfig, deps: AppDependencies = {}) {
 
       const pushDelMatch = pathname.match(/^\/api\/v1\/subscriptions\/push\/([^/]+)$/);
       if (method === 'DELETE' && pushDelMatch) {
-        const claims = requireAuth(req.headers);
+        const claims = requireAuth(req.headers, 'owner');
         const id = decodeURIComponent(pushDelMatch[1]!);
         const deleted = db.deletePushSubscription(claims.sub, id);
         if (!deleted) throw new HttpError(404, 'NOT_FOUND', 'Subscription not found.');
@@ -759,7 +762,10 @@ export function createApp(config: AppConfig, deps: AppDependencies = {}) {
       }
 
       if (pathname === '/api/v1/subscriptions/webhook' && (method === 'GET' || method === 'PUT')) {
-        const claims = requireAuth(req.headers);
+        const claims =
+          method === 'PUT'
+            ? requireAuth(req.headers, 'owner')
+            : requireAuth(req.headers);
         if (method === 'GET') {
           return {
             statusCode: 200,
@@ -983,6 +989,15 @@ export function createApp(config: AppConfig, deps: AppDependencies = {}) {
         const amountUsd =
           assetHolding && assetHolding.priceUsd !== null ? amount * assetHolding.priceUsd : amount;
 
+        const availableUnits = assetHolding ? Number(assetHolding.amount) : 0;
+        if (amount > availableUnits) {
+          throw new HttpError(
+            422,
+            'INSUFFICIENT_BALANCE',
+            `Payment (${amount} ${asset}) exceeds held balance (${availableUnits} ${asset}).`,
+          );
+        }
+
         if (asset === 'USDC' && amountUsd > snapshot.cashflow.spendableNowUsd) {
           throw new HttpError(
             422,
@@ -1140,7 +1155,7 @@ export function createApp(config: AppConfig, deps: AppDependencies = {}) {
       }
 
       if (method === 'DELETE' && pathname === '/api/v1/account') {
-        const claims = requireAuth(req.headers);
+        const claims = requireAuth(req.headers, 'owner');
         db.deleteAccount(claims.sub);
         return {
           statusCode: 200,
@@ -1158,11 +1173,11 @@ export function createApp(config: AppConfig, deps: AppDependencies = {}) {
           payload: { error: { code: err.code, message: err.message } },
         };
       }
-      const message = err instanceof Error ? err.message : 'Internal server error';
+      console.error('[runway-api] unhandled error', err);
       return {
         statusCode: 500,
         headers: responseHeaders,
-        payload: { error: { code: 'INTERNAL_ERROR', message } },
+        payload: { error: { code: 'INTERNAL_ERROR', message: 'Internal server error.' } },
       };
     }
   }
@@ -1195,8 +1210,20 @@ export function createApp(config: AppConfig, deps: AppDependencies = {}) {
       };
     },
     async handleNodeRequest(req: IncomingMessage, res: ServerResponse): Promise<void> {
+      const MAX_BODY_BYTES = 64 * 1024;
       const chunks: Buffer[] = [];
+      let totalBytes = 0;
       for await (const chunk of req) {
+        totalBytes += chunk.length;
+        if (totalBytes > MAX_BODY_BYTES) {
+          res.writeHead(413, { 'content-type': 'application/json; charset=utf-8' });
+          res.end(
+            JSON.stringify({
+              error: { code: 'PAYLOAD_TOO_LARGE', message: 'Request body too large.' },
+            }),
+          );
+          return;
+        }
         chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
       }
       const rawBody = Buffer.concat(chunks).toString('utf8');

@@ -1,9 +1,8 @@
 import type { Metadata, Viewport } from 'next';
-import { Providers } from '../components/Providers.tsx';
 import '../styles.css';
 
 const FAVICON_DATA_URI =
-  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512' fill='none'%3E%3Cdefs%3E%3ClinearGradient id='n' x1='134' y1='66' x2='384' y2='439' gradientUnits='userSpaceOnUse'%3E%3Cstop stop-color='%23FFFFFF'/%3E%3Cstop offset='.48' stop-color='%23F2DFE3'/%3E%3Cstop offset='1' stop-color='%23B7B3D6'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='512' height='512' rx='124' fill='%23090A0F'/%3E%3Cg transform='translate(41 41) scale(0.84)'%3E%3Cpath d='M155 227 111 95c-5-15 13-26 24-14l101 110M357 227l44-132c5-15-13-26-24-14L276 191' stroke='url(%23n)' stroke-width='25' stroke-linecap='square' stroke-linejoin='bevel'/%3E%3Cpath d='m256 164 48 37 91 20-24 113-115 104-115-104-24-113 91-20 48-37Z' fill='url(%23n)'/%3E%3Cpath d='m169 245 70 16-45 43-38-10 13-49ZM343 245l-70 16 45 43 38-10-13-49Z' fill='%23090A0F'/%3E%3Cpath d='m244 291 12-14 12 14-12 50-12-50Z' fill='%23090A0F'/%3E%3Cpath d='m211 346 45 28 45-28-45 58-45-58Z' fill='%23090A0F'/%3E%3C/g%3E%3C/svg%3E";
+  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512' fill='none'%3E%3Crect width='512' height='512' rx='124' fill='%230D0E13'/%3E%3Cg transform='translate(56 56) scale(0.78)'%3E%3Cpath d='M164 92H340C386 92 424 130 424 176C424 222 386 258 340 258C314 258 292 246 274 228L184 140C170 126 146 128 136 144C126 160 130 182 146 196L236 276C254 294 264 316 264 342C264 385 225 420 176 420C127 420 88 380 88 330V168C88 126 122 92 164 92Z' fill='%23FFFFFF'/%3E%3Ccircle cx='362' cy='354' r='62' fill='%23FFFFFF'/%3E%3C/g%3E%3C/svg%3E";
 
 export const metadata: Metadata = {
   title: 'Runway — Onchain Payroll Intelligence & Runway Guard',
@@ -23,16 +22,22 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en">
       <head>
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link
-          href="https://fonts.googleapis.com/css2?family=DotGothic16&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Mono:wght@400;700&display=swap"
-          rel="stylesheet"
+          rel="preload"
+          href="/fonts/anton-400-0.woff2"
+          as="font"
+          type="font/woff2"
+          crossOrigin="anonymous"
+        />
+        <link
+          rel="preload"
+          href="/fonts/plus-jakarta-sans-400-2.woff2"
+          as="font"
+          type="font/woff2"
+          crossOrigin="anonymous"
         />
       </head>
-      <body>
-        <Providers>{children}</Providers>
-      </body>
+      <body>{children}</body>
     </html>
   );
 }

@@ -138,8 +138,8 @@ export function verifyJwt(token: string, secret: string): SessionClaims | null {
   const expectedSig = base64UrlEncode(
     crypto.createHmac('sha256', secret).update(`${header}.${payload}`).digest(),
   );
-  const sigBuf = Buffer.from(sig);
-  const expectedBuf = Buffer.from(expectedSig);
+  const sigBuf = base64UrlDecode(sig);
+  const expectedBuf = base64UrlDecode(expectedSig);
   if (sigBuf.length !== expectedBuf.length || !crypto.timingSafeEqual(sigBuf, expectedBuf)) {
     return null;
   }

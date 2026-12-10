@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { Check, Copy, ExternalLink, QrCode, X } from 'lucide-react';
 import { USDC_MINT } from '@runway/engine';
 import type { AuthSession } from '../lib/types.ts';
+import { AssetLogo } from './AssetLogo.tsx';
 
 export function SolanaPayDrawer({
   open,
@@ -84,13 +85,23 @@ export function SolanaPayDrawer({
         </div>
 
         <div className="grid-2">
-          <label>
+          <div>
             <div className="muted" style={{ fontSize: '0.8rem', marginBottom: 4 }}>Asset</div>
-            <select className="select" value={asset} onChange={(e) => setAsset(e.target.value as 'USDC' | 'SOL')}>
-              <option value="USDC">USDC</option>
-              <option value="SOL">SOL</option>
-            </select>
-          </label>
+            <div className="row" role="group" aria-label="Asset">
+              {(['USDC', 'SOL'] as const).map((sym) => (
+                <button
+                  key={sym}
+                  type="button"
+                  aria-pressed={asset === sym}
+                  className={`rw-asset-choice ${asset === sym ? 'active' : ''}`}
+                  onClick={() => setAsset(sym)}
+                >
+                  <AssetLogo symbol={sym} size={18} />
+                  <span>{sym}</span>
+                </button>
+              ))}
+            </div>
+          </div>
           <label>
             <div className="muted" style={{ fontSize: '0.8rem', marginBottom: 4 }}>Amount</div>
             <input

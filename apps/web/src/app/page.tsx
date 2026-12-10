@@ -1,22 +1,16 @@
 'use client';
 
-import { useTreasury } from '../context/TreasuryContext.tsx';
+import { useRouter } from 'next/navigation';
 import { LandingView } from '../views/LandingView.tsx';
 
 export default function HomePage() {
-  const { setConnectInitialTab, navigateTab, handleStartSample } = useTreasury();
+  const router = useRouter();
 
   return (
     <LandingView
-      onEnterApp={() => {
-        setConnectInitialTab('wallet');
-        navigateTab('connect');
-      }}
-      onStartWatchFlow={() => {
-        setConnectInitialTab('watch');
-        navigateTab('connect');
-      }}
-      onStartSample={handleStartSample}
+      onEnterApp={() => router.push('/app')}
+      onStartWatchFlow={() => router.push('/app?tab=watch')}
+      onStartSample={() => router.push('/overview?sample=1')}
     />
   );
 }
