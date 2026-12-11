@@ -193,7 +193,7 @@ export function startAlertScheduler(input: {
               alerts: newlyTriggered,
               db: input.db,
               config: input.config,
-              fetchImpl: input.fetchImpl,
+              ...(input.fetchImpl ? { fetchImpl: input.fetchImpl } : {}),
             });
           }
           await dispatchWebhookAlerts(walletAddress, newlyTriggered, input.db, input.fetchImpl);

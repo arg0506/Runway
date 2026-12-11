@@ -40,6 +40,7 @@ export function FixDrawer({
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copiedProposal, setCopiedProposal] = useState(false);
+  const [copiedTx, setCopiedTx] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   const loadQuote = async () => {
@@ -267,8 +268,29 @@ export function FixDrawer({
                   }}
                 >
                   {copiedProposal ? <Check size={15} /> : <Copy size={15} />}
-                  {copiedProposal ? 'Copied Proposal' : 'Copy Multisig Proposal'}
+                  {copiedProposal ? 'Copied Proposal' : 'Copy Squads Summary'}
                 </button>
+                {session.mode === 'owner' && (
+                  <button
+                    className="btn"
+                    disabled={executing || isExpired}
+                    onClick={async () => {
+                      setError(null);
+                      try {
+                        const built = await runwayApi.buildSwap(session, quote.quote_id);
+                        await navigator.clipboard.writeText(built.unsigned_transaction);
+                        setCopiedTx(true);
+                        setStatusMsg('Simulated unsigned transaction (Base64) copied for Squads / multisig review.');
+                        setTimeout(() => setCopiedTx(false), 2500);
+                      } catch (err) {
+                        setError(err instanceof Error ? err.message : 'Unable to build unsigned transaction');
+                      }
+                    }}
+                  >
+                    {copiedTx ? <Check size={15} /> : <Copy size={15} />}
+                    {copiedTx ? 'Copied Base64 Tx' : 'Copy Unsigned Tx'}
+                  </button>
+                )}
               </div>
               <button
                 className="btn primary"

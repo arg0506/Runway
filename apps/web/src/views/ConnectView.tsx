@@ -302,6 +302,30 @@ export function ConnectView({
                   placeholder="Solana base58 address"
                   aria-label="Solana address"
                 />
+                <div className="stack" style={{ gap: 6 }}>
+                  <div className="muted" style={{ fontSize: '0.75rem', fontWeight: 600 }}>
+                    1-Click Live Mainnet Presets
+                  </div>
+                  <div className="row" style={{ flexWrap: 'wrap', gap: 6 }}>
+                    {[
+                      { label: 'Mainnet Active Vault', address: '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM' },
+                      { label: 'Ecosystem Reserve', address: '5tzFkiKscXHK5ZXCGbXZxdw7gTjjD1mBwuoFbhUvuAi9' },
+                    ].map((preset) => (
+                      <button
+                        key={preset.address}
+                        type="button"
+                        className="btn sm"
+                        disabled={busy}
+                        onClick={() => {
+                          setWatchAddr(preset.address);
+                          void onStartWatch(preset.address);
+                        }}
+                      >
+                        <Eye size={12} /> {preset.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
                 {savedWallets && savedWallets.length > 0 && (
                   <div className="row" style={{ flexWrap: 'wrap', gap: 6 }}>
                     {savedWallets.slice(0, 3).map((w) => (

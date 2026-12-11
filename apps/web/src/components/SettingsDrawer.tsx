@@ -53,8 +53,13 @@ export function SettingsDrawer({
 
   if (!open) return null;
 
+  const isWatch = session.mode === 'watch';
+  const isSample = session.mode === 'sample';
+  const isOwner = session.mode === 'owner';
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isWatch) return;
     setSaving(true);
     try {
       await onSavePolicy(draft);
@@ -66,8 +71,8 @@ export function SettingsDrawer({
 
   const handleEnablePush = async () => {
     setPushStatus(null);
-    if (session.mode === 'sample') {
-      setPushStatus('Web Push is available in Watch-only and Owner sessions.');
+    if (!isOwner) {
+      setPushStatus('Web Push requires an Owner SIWS wallet session.');
       return;
     }
     try {
@@ -101,6 +106,12 @@ export function SettingsDrawer({
           </button>
         </div>
 
+        {isWatch && (
+          <div className="banner watch">
+            <span>Watch-only mode: Connect the owner wallet via SIWS to edit policy, push alerts, webhooks, or delete account data.</span>
+          </div>
+        )}
+
         <form onSubmit={handleSave} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div className="grid-2">
             <label>
@@ -112,6 +123,7 @@ export function SettingsDrawer({
                 type="number"
                 step="0.5"
                 min="0.5"
+                disabled={isWatch}
                 value={draft.minMarketRunwayMonths}
                 onChange={(e) => setDraft({ ...draft, minMarketRunwayMonths: Number(e.target.value) })}
               />
@@ -124,6 +136,7 @@ export function SettingsDrawer({
                 className="input"
                 type="number"
                 min="1"
+                disabled={isWatch}
                 value={draft.payrollLookaheadDays}
                 onChange={(e) => setDraft({ ...draft, payrollLookaheadDays: Number(e.target.value) })}
               />
@@ -137,6 +150,7 @@ export function SettingsDrawer({
                 type="number"
                 min="0"
                 max="100"
+                disabled={isWatch}
                 value={draft.maxVolatileExposurePct}
                 onChange={(e) => setDraft({ ...draft, maxVolatileExposurePct: Number(e.target.value) })}
               />
@@ -149,14 +163,15 @@ export function SettingsDrawer({
                 className="input"
                 type="number"
                 min="1"
+                disabled={isWatch}
                 value={draft.maxSwapSlippageBps}
                 onChange={(e) => setDraft({ ...draft, maxSwapSlippageBps: Number(e.target.value) })}
               />
             </label>
           </div>
 
-          <button className="btn primary" type="submit" disabled={saving}>
-            {saving ? 'Saving…' : 'Save policy'}
+          <button className="btn primary" type="submit" disabled={saving || isWatch}>
+            {isWatch ? 'Owner wallet required' : saving ? 'Saving…' : 'Save policy'}
           </button>
         </form>
 
@@ -170,7 +185,7 @@ export function SettingsDrawer({
                   : 'Web Push unavailable here; in-app alerts remain active.'}
               </div>
             </div>
-            <button className="btn sm" onClick={handleEnablePush} disabled={!isWebPushSupported()}>
+            <button className="btn sm" onClick={handleEnablePush} disabled={!isWebPushSupported() || !isOwner}>
               <Bell size={14} /> Enable
             </button>
           </div>
@@ -192,12 +207,12 @@ export function SettingsDrawer({
               value={webhookInput}
               onChange={(e) => setWebhookInput(e.target.value)}
               placeholder="https://hooks.example.com/runway"
-              disabled={session.mode === 'sample'}
+              disabled={!isOwner}
               style={{ flex: 1 }}
             />
             <button
               className="btn sm"
-              disabled={session.mode === 'sample'}
+              disabled={!isOwner}
               onClick={async () => {
                 setWebhookMsg(null);
                 try {
@@ -234,8 +249,8 @@ export function SettingsDrawer({
           <button className="btn" onClick={onDisconnect}>
             <LogOut size={15} /> Disconnect
           </button>
-          <button className="btn danger" onClick={handleDelete}>
-            <Trash2 size={15} /> Delete my data
+          <button className="btn danger" onClick={handleDelete} disabled={isWatch}>
+            <Trash2 size={15} /> {isSample ? 'Reset sample' : 'Delete my data'}
           </button>
         </div>
       </div>

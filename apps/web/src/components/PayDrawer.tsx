@@ -76,6 +76,7 @@ export function PayDrawer({
   session,
   spendableNowUsd,
   largePaymentThresholdUsd,
+  solPriceUsd,
   onClose,
   onCompleted,
 }: {
@@ -83,6 +84,7 @@ export function PayDrawer({
   session: AuthSession;
   spendableNowUsd: number;
   largePaymentThresholdUsd: number;
+  solPriceUsd?: number | null;
   onClose: () => void;
   onCompleted: () => void;
 }) {
@@ -109,8 +111,9 @@ export function PayDrawer({
   if (!open) return null;
 
   const numericAmount = Number(amount || 0);
+  const effectiveSolPrice = solPriceUsd && Number.isFinite(solPriceUsd) && solPriceUsd > 0 ? solPriceUsd : 150;
   const needsLargeConfirm =
-    asset === 'USDC' ? numericAmount > largePaymentThresholdUsd : numericAmount * 150 > largePaymentThresholdUsd;
+    asset === 'USDC' ? numericAmount > largePaymentThresholdUsd : numericAmount * effectiveSolPrice > largePaymentThresholdUsd;
 
   const handlePay = async (e: React.FormEvent) => {
     e.preventDefault();

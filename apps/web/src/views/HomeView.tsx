@@ -490,13 +490,27 @@ export function HomeView({
                         {h.amount.toLocaleString(undefined, { maximumFractionDigits: 4 })}
                       </td>
                       <td>
-                        {h.excludedFromLiquid ? (
-                          <span className="chip info">Excluded</span>
-                        ) : h.isStablecoin ? (
-                          <span className="chip healthy">Stable</span>
-                        ) : (
-                          <span className="chip watch">Volatile</span>
-                        )}
+                        <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                          {h.excludedFromLiquid ? (
+                            <span className="chip info">Excluded</span>
+                          ) : h.isStablecoin ? (
+                            <span className="chip healthy">Stable</span>
+                          ) : (
+                            <span className="chip watch">Volatile</span>
+                          )}
+                          {!h.excludedFromLiquid &&
+                            !h.isStablecoin &&
+                            h.poolLiquidityUsd !== undefined &&
+                            h.valueUsd !== null &&
+                            (h.poolLiquidityUsd < 10_000 || h.poolLiquidityUsd < h.valueUsd * 2) && (
+                              <span
+                                className="chip critical"
+                                title={`Shallow DEX pool ($${Math.round(h.poolLiquidityUsd).toLocaleString()} liquidity) — swapping may incur high slippage`}
+                              >
+                                Low Pool
+                              </span>
+                            )}
+                        </div>
                       </td>
                       <td className="mono" style={{ textAlign: 'right', fontWeight: 700 }}>
                         {h.valueUsd !== null
