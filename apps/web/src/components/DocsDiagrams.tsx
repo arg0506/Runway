@@ -112,7 +112,7 @@ export function ArchitectureDiagram() {
 
       {/* External Nodes */}
       {[
-        { y: 86, title: 'CoinGecko Analyst API', sub: 'pro-api.coingecko.com · Spot & 90d', badge: 'x-cg-pro-api-key' },
+        { y: 86, title: 'CoinGecko Analyst API', sub: 'pro-api.coingecko.com · Spot & 90d', badge: 'Server Pro Key' },
         { y: 182, title: 'Solana Mainnet RPC', sub: 'SPL balances · Tx simulation', badge: 'api.mainnet-beta' },
         { y: 278, title: 'Jupiter Swap v1', sub: 'lite-api.jup.ag · Route quotes', badge: 'SOL → USDC' },
       ].map((n) => (

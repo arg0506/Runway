@@ -533,4 +533,81 @@ describe('Core API integration (CoinGecko proxy, detection, runway, stress, swap
     assert.equal(typeof signingSecret, 'string');
     assert.equal(signingSecret.length, 64);
   });
+
+  it('parses live CoinGecko data.attributes.balances schema and enriches transfers lacking volume_usd', async () => {
+    const wallet = makeWallet();
+    const now = new Date();
+    const daysAgoIso = (days: number) =>
+      new Date(now.getTime() - days * 86_400_000).toISOString();
+
+    const liveSchemaFetch: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url.includes('/onchain/wallets/') && url.includes('/balances')) {
+        return new Response(
+          JSON.stringify({
+            data: {
+              id: wallet.address,
+              type: 'wallet_balance',
+              attributes: {
+                wallet_address: wallet.address,
+                balances: [
+                  {
+                    network: 'solana',
+                    address: USDC_MINT,
+                    token_type: 'spl',
+                    symbol: 'USDC',
+                    name: 'USD Coin',
+                    balance: '12000',
+                    price_usd: '1.0',
+                    value_usd: '12000',
+                    total_reserve_in_usd: '45000000',
+                  },
+                  {
+                    network: 'solana',
+                    address: '11111111111111111111111111111111',
+                    token_type: 'native',
+                    symbol: 'SOL',
+                    name: 'Solana',
+                    balance: '50',
+                    price_usd: '150',
+                    value_usd: '7500',
+                    total_reserve_in_usd: '120000000',
+                  },
+                ],
+              },
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes('/onchain/networks/solana/wallets/') && url.includes('/transfers')) {
+        return new Response(
+          JSON.stringify({
+            data: [
+              { id: 's1', attributes: { block_timestamp: daysAgoIso(90), tx_hash: 's1', direction: 'out', from_address: wallet.address, to_address: 'Host111111111111111111111111111111111111111', token_address: '11111111111111111111111111111111', symbol: 'SOL', amount: '10' } },
+              { id: 's2', attributes: { block_timestamp: daysAgoIso(60), tx_hash: 's2', direction: 'out', from_address: wallet.address, to_address: 'Host111111111111111111111111111111111111111', token_address: '11111111111111111111111111111111', symbol: 'SOL', amount: '10' } },
+              { id: 's3', attributes: { block_timestamp: daysAgoIso(30), tx_hash: 's3', direction: 'out', from_address: wallet.address, to_address: 'Host111111111111111111111111111111111111111', token_address: '11111111111111111111111111111111', symbol: 'SOL', amount: '10' } },
+            ],
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response('{}', { status: 404 });
+    };
+
+    const app = createApp(baseConfig, { fetchImpl: liveSchemaFetch });
+    const headers = await ownerHeaders(app, wallet);
+
+    const overviewRes = await app.inject({ method: 'GET', url: '/api/v1/wallet/overview', headers });
+    assert.equal(overviewRes.statusCode, 200);
+    assert.equal(overviewRes.json().valuation.stableUsd, 12000);
+    assert.equal(overviewRes.json().valuation.volatileUsd, 7500);
+    assert.equal(overviewRes.json().valuation.items[0].poolLiquidityUsd, 45000000);
+
+    const detectRes = await app.inject({ method: 'POST', url: '/api/v1/detect/refresh', headers });
+    assert.equal(detectRes.statusCode, 200);
+    assert.equal(detectRes.json().obligations.length, 1);
+    assert.equal(detectRes.json().obligations[0].asset, 'SOL');
+    assert.equal(detectRes.json().obligations[0].amountUsd, 1500);
+  });
 });

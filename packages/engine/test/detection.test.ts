@@ -101,4 +101,21 @@ describe('Auto-detection fixtures (§5, §18)', () => {
     // 0.7 * (18000 / 3) = 4200
     assert.equal(withRev.suggestedExpectedMonthlyRevenueUsd, 4200);
   });
+
+  it('enriches null usdValue transfers from priceByMint spot prices', () => {
+    const solMint = 'So11111111111111111111111111111111111111112';
+    const result = detectRecurringFlows({
+      walletAddress: wallet,
+      asOfDate: '2026-12-06',
+      priceByMint: { [solMint]: 150 },
+      transfers: [
+        { signature: 's1', timestamp: '2026-09-01T10:00:00Z', direction: 'OUT', counterparty: 'InfraNode', mint: solMint, symbol: 'SOL', amount: 10, usdValue: null },
+        { signature: 's2', timestamp: '2026-10-01T10:00:00Z', direction: 'OUT', counterparty: 'InfraNode', mint: solMint, symbol: 'SOL', amount: 10, usdValue: null },
+        { signature: 's3', timestamp: '2026-11-01T10:00:00Z', direction: 'OUT', counterparty: 'InfraNode', mint: solMint, symbol: 'SOL', amount: 10, usdValue: null },
+      ],
+    });
+    assert.equal(result.obligations.length, 1);
+    assert.equal(result.obligations[0]!.amount, 10);
+    assert.equal(result.obligations[0]!.medianUsdValue, 1500);
+  });
 });

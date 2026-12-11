@@ -1,25 +1,27 @@
-/** @type {import('next').NextConfig} */
-const nextConfig = {
-  output: 'export',
-  distDir: 'dist',
-  images: {
-    unoptimized: true,
-  },
-  transpilePackages: ['@runway/engine'],
-  webpack: (config) => {
-    config.resolve.extensionAlias = {
-      '.js': ['.ts', '.tsx', '.js'],
-      '.mjs': ['.mts', '.mjs'],
-      '.cjs': ['.cts', '.cjs'],
-    };
-    config.resolve.fallback = {
-      ...config.resolve.fallback,
-      fs: false,
-      path: false,
-      crypto: false,
-    };
-    return config;
-  },
-};
+import { PHASE_PRODUCTION_BUILD } from 'next/constants.js';
 
-export default nextConfig;
+/** @type {import('next').NextConfig} */
+export default function nextConfig(phase) {
+  return {
+    output: 'export',
+    distDir: phase === PHASE_PRODUCTION_BUILD ? 'dist' : '.next',
+    images: {
+      unoptimized: true,
+    },
+    transpilePackages: ['@runway/engine'],
+    webpack: (config) => {
+      config.resolve.extensionAlias = {
+        '.js': ['.ts', '.tsx', '.js'],
+        '.mjs': ['.mts', '.mjs'],
+        '.cjs': ['.cts', '.cjs'],
+      };
+      config.resolve.fallback = {
+        ...config.resolve.fallback,
+        fs: false,
+        path: false,
+        crypto: false,
+      };
+      return config;
+    },
+  };
+}

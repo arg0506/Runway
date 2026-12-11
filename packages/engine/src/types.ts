@@ -28,6 +28,8 @@ export interface HoldingInput {
   estimatedValueUsd?: number;
   observedAt?: string;
   logoUrl?: string;
+  /** Total DEX pool liquidity reserve in USD (used for low-liquidity warnings). */
+  poolLiquidityUsd?: number;
 }
 
 export interface ValuatedHolding extends HoldingInput {

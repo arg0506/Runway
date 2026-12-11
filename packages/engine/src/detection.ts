@@ -169,8 +169,11 @@ export function detectRecurringFlows(input: {
   asOfDate: string;
   transfers: TransferRecord[];
   lookbackDays?: number;
+  /** Optional mint -> USD spot price map used when transfer records omit usdValue. */
+  priceByMint?: Record<string, number>;
 }): DetectionResult {
   const lookbackDays = input.lookbackDays ?? 120;
+  const priceByMint = input.priceByMint ?? {};
   const asOfMs = parseUtcDate(input.asOfDate).getTime() + MS_PER_DAY;
   const lookbackStartMs = asOfMs - lookbackDays * MS_PER_DAY;
   const trailing90StartMs = asOfMs - 90 * MS_PER_DAY;
@@ -179,12 +182,21 @@ export function detectRecurringFlows(input: {
   const incomingGroups = new Map<string, TransferRecord[]>();
   let trailing90dInflowUsd = 0;
 
-  for (const tx of input.transfers) {
-    const txMs = new Date(tx.timestamp).getTime();
+  for (const rawTx of input.transfers) {
+    const txMs = new Date(rawTx.timestamp).getTime();
     if (txMs < lookbackStartMs || txMs > asOfMs) continue;
-    if (tx.counterparty === input.walletAddress) continue;
-    if (tx.usdValue !== null && tx.usdValue < 5) continue;
+    if (rawTx.counterparty === input.walletAddress) continue;
 
+    let resolvedUsd = rawTx.usdValue;
+    if (resolvedUsd === null) {
+      const spot = priceByMint[rawTx.mint];
+      if (spot !== undefined && Number.isFinite(spot) && spot > 0) {
+        resolvedUsd = rawTx.amount * spot;
+      }
+    }
+    if (resolvedUsd !== null && resolvedUsd < 5) continue;
+
+    const tx: TransferRecord = resolvedUsd === rawTx.usdValue ? rawTx : { ...rawTx, usdValue: resolvedUsd };
     const key = `${tx.counterparty}::${tx.mint}`;
     if (tx.direction === 'OUT') {
       const list = outgoingGroups.get(key) ?? [];

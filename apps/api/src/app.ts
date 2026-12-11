@@ -513,11 +513,21 @@ export function createApp(config: AppConfig, deps: AppDependencies = {}) {
       // ---- OBLIGATIONS, REVENUES & DETECTION ----
       if (method === 'POST' && pathname === '/api/v1/detect/refresh') {
         const claims = requireAuth(req.headers, 'owner');
-        const { transfers, observedAt, warning } = await coingecko.getWalletTransfers(claims.sub);
+        const [{ transfers, observedAt, warning }, { holdings }] = await Promise.all([
+          coingecko.getWalletTransfers(claims.sub),
+          coingecko.getWalletHoldings(claims.sub),
+        ]);
+        const priceByMint: Record<string, number> = {};
+        for (const h of holdings) {
+          if (h.priceUsd !== null && Number.isFinite(h.priceUsd) && h.priceUsd > 0) {
+            priceByMint[h.mint] = h.priceUsd;
+          }
+        }
         const detection = detectRecurringFlows({
           walletAddress: claims.sub,
           asOfDate: new Date().toISOString().slice(0, 10),
           transfers,
+          priceByMint,
         });
 
         const existing = db.listObligations(claims.sub);

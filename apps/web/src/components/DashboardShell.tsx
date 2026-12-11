@@ -618,6 +618,9 @@ export function DashboardShell({ activeTab }: { activeTab: DashboardTab }) {
         session={session}
         spendableNowUsd={state.snapshot.cashflow.spendableNowUsd}
         largePaymentThresholdUsd={state.policy.largePaymentThresholdUsd}
+        solPriceUsd={
+          state.snapshot.valuation.items.find((i) => i.symbol === 'SOL')?.priceUsd ?? null
+        }
         onClose={() => setPayOpen(false)}
         onCompleted={() => {
           if (session.mode !== 'sample') {

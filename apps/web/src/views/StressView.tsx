@@ -1,8 +1,8 @@
 'use client';
 
-import { useState } from 'react';
-import { History, SlidersHorizontal, TrendingDown } from 'lucide-react';
-import type { StressScenario } from '@runway/engine';
+import { useMemo, useState } from 'react';
+import { History, SlidersHorizontal, Sparkles, TrendingDown } from 'lucide-react';
+import { analyzeTreasury, USDC_MINT, type StressScenario } from '@runway/engine';
 import { AssetLogo } from '../components/AssetLogo.tsx';
 import { CoinGeckoAttribution, RunwayWatermark } from '../components/BrandLogo.tsx';
 import { ProjectionChart } from '../components/ProjectionChart.tsx';
@@ -36,6 +36,7 @@ export function StressView({
     expenseIncreasePct: 0,
   });
   const [horizonDays, setHorizonDays] = useState<7 | 30 | 90>(90);
+  const [rebalanceUsd, setRebalanceUsd] = useState<number>(0);
   const [busy, setBusy] = useState(false);
 
   const applyAndRun = async (next: StressScenario) => {
@@ -50,7 +51,44 @@ export function StressView({
 
   const base = state.snapshot;
   const stressed = state.stressResult;
-  const chartSource = stressed ?? base;
+
+  const maxRebalanceUsd = Math.floor(base.valuation.volatileUsd);
+  const clampedRebalanceUsd = Math.min(maxRebalanceUsd, Math.max(0, rebalanceUsd));
+
+  // Instant 0ms browser-side What-If simulation via @runway/engine when rebalance slider > $0
+  const whatIfSnapshot = useMemo(() => {
+    if (clampedRebalanceUsd <= 0) return null;
+    const simulatedHoldings = base.valuation.items
+      .filter((h) => !h.excludedFromLiquid)
+      .map((h) => {
+        if (h.isStablecoin || h.valueUsd === null || base.valuation.volatileUsd <= 0) return h;
+        const share = h.valueUsd / base.valuation.volatileUsd;
+        const cutUsd = clampedRebalanceUsd * share;
+        const nextAmount = h.priceUsd && h.priceUsd > 0 ? Math.max(0, h.amount - cutUsd / h.priceUsd) : h.amount;
+        return { ...h, amount: nextAmount };
+      });
+    simulatedHoldings.push({
+      mint: USDC_MINT,
+      symbol: 'USDC',
+      name: 'Simulated Rebalance USDC',
+      amount: clampedRebalanceUsd,
+      priceUsd: 1,
+      isStablecoin: true,
+      valueUsd: clampedRebalanceUsd,
+      excludedFromLiquid: false,
+    });
+    return analyzeTreasury({
+      asOfDate: base.asOfDate,
+      holdings: simulatedHoldings,
+      obligations: state.obligations,
+      revenues: state.revenues,
+      policy: state.policy,
+      horizonDays: 90,
+      includeExpectedRevenue: includeRevenue,
+    });
+  }, [base, clampedRebalanceUsd, includeRevenue, state.obligations, state.policy, state.revenues]);
+
+  const chartSource = whatIfSnapshot ?? stressed ?? base;
 
   return (
     <div className="stack" style={{ gap: 20 }}>
@@ -167,6 +205,49 @@ export function StressView({
                 </label>
               </div>
             )}
+
+            {maxRebalanceUsd > 0 && (
+              <div className="stack" style={{ gap: 8, borderTop: '1px solid var(--rw-border)', paddingTop: 12 }}>
+                <div className="between" style={{ fontSize: '0.82rem' }}>
+                  <span className="row" style={{ gap: 6, fontWeight: 700 }}>
+                    <Sparkles size={14} color="#4c5ce6" />
+                    <span>What-If Rebalance</span>
+                  </span>
+                  <span className="mono" style={{ fontWeight: 700, color: '#4c5ce6' }}>
+                    +${clampedRebalanceUsd.toLocaleString()} USDC
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={maxRebalanceUsd}
+                  step={Math.max(50, Math.round(maxRebalanceUsd / 100))}
+                  value={clampedRebalanceUsd}
+                  aria-label="Simulated volatile to USDC rebalance amount"
+                  onChange={(e) => setRebalanceUsd(Number(e.target.value))}
+                  style={{ width: '100%', accentColor: '#4c5ce6' }}
+                />
+                <div className="between muted" style={{ fontSize: '0.75rem' }}>
+                  <span>$0</span>
+                  {whatIfSnapshot ? (
+                    <span className="mono" style={{ color: '#15803d', fontWeight: 700 }}>
+                      Stable: {whatIfSnapshot.runway.stableDays?.toFixed(1) ?? '—'}d · Vol {whatIfSnapshot.valuation.volatileExposurePct.toFixed(0)}%
+                    </span>
+                  ) : (
+                    <span>Drag to preview 0ms rebalance</span>
+                  )}
+                  <button
+                    type="button"
+                    className="btn sm ghost"
+                    style={{ padding: '1px 6px', fontSize: '0.72rem' }}
+                    onClick={() => setRebalanceUsd(0)}
+                    disabled={clampedRebalanceUsd === 0}
+                  >
+                    Reset
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Dark Historical Replay Card */}
@@ -255,7 +336,46 @@ export function StressView({
 
         {/* Right Stage: Pastel Before/After Delta Cards + Ice-Blue Chart */}
         <div className="stack" style={{ gap: 16 }}>
-          {stressed && (
+          {whatIfSnapshot ? (
+            <div className="grid-4">
+              <div className="rw-pastel-card blue" style={{ minHeight: 110, padding: 16 }}>
+                <div className="muted" style={{ fontSize: '0.76rem' }}>What-If Rebalance</div>
+                <div className="mono" style={{ fontSize: '1.25rem', fontWeight: 800, marginTop: 4, color: '#4c5ce6' }}>
+                  +${clampedRebalanceUsd.toLocaleString()}
+                </div>
+                <div className="muted mono" style={{ fontSize: '0.74rem', marginTop: 6 }}>
+                  SOL → USDC simulation
+                </div>
+              </div>
+              <div className="rw-pastel-card lavender" style={{ minHeight: 110, padding: 16 }}>
+                <div className="muted" style={{ fontSize: '0.76rem' }}>Projected Stable</div>
+                <div className="mono" style={{ fontSize: '1.25rem', fontWeight: 800, color: '#15803d', marginTop: 4 }}>
+                  {whatIfSnapshot.runway.stableDays?.toFixed(1) ?? '—'}d
+                </div>
+                <div className="muted mono" style={{ fontSize: '0.74rem', marginTop: 6 }}>
+                  Base {base.runway.stableDays?.toFixed(1) ?? '—'}d ({fmtDeltaDays(base.runway.stableDays, whatIfSnapshot.runway.stableDays)})
+                </div>
+              </div>
+              <div className="rw-pastel-card mint" style={{ minHeight: 110, padding: 16 }}>
+                <div className="muted" style={{ fontSize: '0.76rem' }}>Underfunded Day</div>
+                <div className="mono" style={{ fontSize: '1.25rem', fontWeight: 800, color: '#15803d', marginTop: 4 }}>
+                  {whatIfSnapshot.cashflow.stableUnderfundedDay !== null ? `Day +${whatIfSnapshot.cashflow.stableUnderfundedDay}` : '>90d'}
+                </div>
+                <div className="muted mono" style={{ fontSize: '0.74rem', marginTop: 6 }}>
+                  Base {base.cashflow.stableUnderfundedDay !== null ? `Day +${base.cashflow.stableUnderfundedDay}` : '>90d'}
+                </div>
+              </div>
+              <div className="rw-pastel-card cream" style={{ minHeight: 110, padding: 16 }}>
+                <div className="muted" style={{ fontSize: '0.76rem' }}>Volatile Exposure</div>
+                <div className="mono" style={{ fontSize: '1.25rem', fontWeight: 800, marginTop: 4 }}>
+                  {whatIfSnapshot.valuation.volatileExposurePct.toFixed(1)}%
+                </div>
+                <div className="muted mono" style={{ fontSize: '0.74rem', marginTop: 6 }}>
+                  Base {base.valuation.volatileExposurePct.toFixed(1)}%
+                </div>
+              </div>
+            </div>
+          ) : stressed && (
             <div className="grid-4">
               <div className="rw-pastel-card blue" style={{ minHeight: 110, padding: 16 }}>
                 <div className="muted" style={{ fontSize: '0.76rem' }}>Total Liquid</div>
