@@ -180,12 +180,18 @@ export function detectRecurringFlows(input: {
 
   const outgoingGroups = new Map<string, TransferRecord[]>();
   const incomingGroups = new Map<string, TransferRecord[]>();
+  const seenTransfers = new Set<string>();
   let trailing90dInflowUsd = 0;
 
   for (const rawTx of input.transfers) {
+    const dedupKey = `${rawTx.signature}::${rawTx.direction}::${rawTx.mint}::${rawTx.counterparty}`;
+    if (seenTransfers.has(dedupKey)) continue;
+    seenTransfers.add(dedupKey);
+
     const txMs = new Date(rawTx.timestamp).getTime();
-    if (txMs < lookbackStartMs || txMs > asOfMs) continue;
+    if (!Number.isFinite(txMs) || txMs < lookbackStartMs || txMs > asOfMs) continue;
     if (rawTx.counterparty === input.walletAddress) continue;
+    if (!Number.isFinite(rawTx.amount) || rawTx.amount <= 0) continue;
 
     let resolvedUsd = rawTx.usdValue;
     if (resolvedUsd === null) {

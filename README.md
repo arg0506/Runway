@@ -61,8 +61,8 @@ Standard crypto portfolio trackers merge stablecoins (`USDC`, `USDT`) and volati
 
 ## 3. What Was Built From 1 Dec Onwards
 
-- **Deterministic Runway Engine (`@runway/engine`)**: Implemented split Stable vs. Market runway valuation (`30.4375 d/mo`), 120-day recurring transfer detection (`CV <= 0.25`), 90-day daily cash-flow projection with `spendable_now` float protection, −30%/−50% drawdown stress modeling, historical CoinGecko peak-to-trough replay, and exact corrective swap sizing (`20` unit & §6.9 golden tests).
-- **CoinGecko Pro Proxy, SIWS Auth & Alert Scheduler (`apps/api`)**: Built the Node.js REST API + SQLite persistence layer keeping `x-cg-pro-api-key` strictly server-side with Solana RPC fallback, Ed25519 Sign-In With Solana (SIWS) + Watch-only JWT modes, Jupiter v6 quote/build orchestration, 2-observation depeg checks, 5% hysteresis, and VAPID Web Push alerts (`11` integration/auth/push tests).
+- **Deterministic Runway Engine (`@runway/engine`)**: Implemented split Stable vs. Market runway valuation (`30.4375 d/mo`), 120-day recurring transfer detection (`CV <= 0.25`), 90-day daily cash-flow projection with `spendable_now` float protection, −30%/−50% drawdown stress modeling, historical CoinGecko peak-to-trough replay, and exact corrective swap sizing (`22` unit & §6.9 golden tests).
+- **CoinGecko Pro Proxy, SIWS Auth & Alert Scheduler (`apps/api`)**: Built the Node.js REST API + SQLite persistence layer keeping `x-cg-pro-api-key` strictly server-side (with explicit error codes on Pro failures and RPC fallback only when unkeyed), Ed25519 Sign-In With Solana (SIWS) + Watch-only JWT modes, Jupiter quote/build orchestration, 2-observation depeg checks, 5% hysteresis, and VAPID Web Push alerts (`19` integration/auth/push tests).
 - **Web App, Technical Docs & Responsive UI (`apps/web`)**: Shipped the landing page with orbital hero artwork, separate `/docs` architecture page with interactive SVG diagrams, Wallet-Standard connect flow with 6-coin orbital ring, inline SPL token `AssetLogo` set (`SOL`, `USDC`, `USDT`, `JUP`, `mSOL`, `JitoSOL`, `PYUSD`, `BONK`, plus live CoinGecko `logoUrl` support), abstract `R` monogram branding, mobile compatibility (`375px`+), and clickable `Data by CoinGecko` attributions across views.
 - **Performance & Release Hardening**: Split wallet/Solana client bundles into the `(dashboard)` route group (cutting landing First Load JS to `107 kB`), self-hosted `.woff2` fonts and responsive WebP hero imagery, added `robots.txt` + semantic landmarks + WCAG AA contrast fixes (`Lighthouse: 98 Performance / 100 Accessibility / 100 Best Practices / 100 SEO`), and verified `release-gate`.
 
@@ -272,18 +272,20 @@ When `COINGECKO_API_KEY` is omitted in offline/development runs, the backend cle
 
 | Endpoint | Methods | Purpose |
 | :--- | :--- | :--- |
-| `/health` | `GET` | Service health check |
+| `/health`, `/api/health`, `/api/v1/health` | `GET`, `HEAD` | Service health check |
 | `/api/v1/sample` | `GET` | §6.9 deterministic reference treasury snapshot |
 | `/api/v1/auth/{nonce,verify,watch}` | `POST` | SIWS nonce challenge, ed25519 verification, & watch-only JWT issuance |
+| `/api/v1/subscriptions/push/vapid-key` | `GET` | Public VAPID key for Web Push registration |
 | `/api/v1/wallet/overview` | `GET` | Proxied CoinGecko balances + price freshness & quality flags |
 | `/api/v1/treasury/runway` | `GET` | Stable/Market/Net runway & 90-day daily projection |
 | `/api/v1/treasury/{stress-test,stress/replay}` | `POST`, `GET` | Token shock simulation & historical CoinGecko replay |
 | `/api/v1/detect/refresh` | `POST` | 120-day SPL transfer scan & recurring obligation detection |
-| `/api/v1/{obligations,revenues}` | `GET`, `POST` | Manage confirmed payroll, recurring burn, & incoming revenue (`0.7x`) |
-| `/api/v1/{alerts,policy}` | `GET`, `PUT` | Active Runway Guard alerts, hysteresis state, & threshold configuration |
-| `/api/v1/subscriptions/{push,push/vapid-key,webhook}` | `GET`, `POST`, `PUT` | VAPID Web Push registration & webhook alert settings |
-| `/api/v1/actions/swap/{quote,build}` | `POST` | Jupiter swap quote sizing & unsigned transaction generation |
-| `/api/v1/payments` | `POST` | Guarded payroll disbursement validation & execution |
+| `/api/v1/obligations{,/:id,:id/confirm,:id/ignore}` | `GET`, `POST`, `PUT`, `DELETE` | Read stored obligations & revenues; manage confirmed burn items |
+| `/api/v1/revenues{,/:id,:id/confirm}` | `POST`, `PUT`, `DELETE` | Create/confirm/edit/delete incoming `0.7x` revenue streams (read via `/obligations`) |
+| `/api/v1/{alerts,alerts/:id/dismiss,policy}` | `GET`, `POST`, `PUT` | Active Runway Guard alerts, cooldown dismissals, & threshold policy |
+| `/api/v1/subscriptions/{push,push/:id,webhook}` | `GET`, `POST`, `PUT`, `DELETE` | VAPID Web Push subscriptions & webhook alert settings |
+| `/api/v1/actions/swap/{quote,build}`, `/api/v1/actions/:id/report` | `POST` | Jupiter swap quote sizing, unsigned transaction build & tx reporting |
+| `/api/v1/payments`, `/api/v1/payments/:id/build` | `POST` | Guarded payroll disbursement validation & unsigned SPL/SOL tx build |
 | `/api/v1/account` | `DELETE` | One-click deletion of all persisted workspace account data |
 
 ---
@@ -294,10 +296,10 @@ When `COINGECKO_API_KEY` is omitted in offline/development runs, the backend cle
 Runway/
 ├ packages/engine/        # Pure deterministic TypeScript core (@runway/engine)
 │   ├── src/              # valuation, detection, cashflow, stress, sizing, report, sample
-│   └── test/             # 20 unit, property, & §6.9 golden tests
+│   └── test/             # 22 unit, property, & §6.9 golden tests
 ├ apps/api/               # Node.js API, CoinGecko proxy & Web Push scheduler (@runway/api)
-│   ├── src/              # app, server, coingecko, solana, jupiter, webpush, scheduler, db
-│   └── test/             # 11 integration, auth/SIWS, & VAPID push tests
+│   ├── src/              # app, server, security, coingecko, solana, jupiter, webpush, scheduler, db
+│   └── test/             # 19 integration, auth/SIWS, & VAPID push tests
 ├ apps/web/               # Next.js 14 App Router UI (@runway/web · output: 'export')
 │   ├── public/           # manifest.webmanifest, sw.js, runway-logo.svg, robots.txt, fonts/, images/, screenshots/
 │   ├── src/app/          # App Router routes (/, /docs, plus (dashboard) group: /app, /overview, /obligations, /stress, /guard)
@@ -316,8 +318,8 @@ Runway/
 
 ### Prerequisites
 
-- **Node.js `>= 20`** and **npm**
-- A **CoinGecko Analyst API key** (optional for Watch/Sample fallback; required for live CoinGecko Pro endpoints)
+- **Node.js `>= 24`** (`node:sqlite`) and **npm**
+- A **CoinGecko Analyst API key** (optional for Watch/Sample unkeyed local dev; required for live CoinGecko Pro endpoints)
 
 ### 1. Install & Configure Environment
 
@@ -349,7 +351,7 @@ npm run release-gate
 `release-gate` runs cleanly end-to-end:
 
 - `npm run build` (`tsc --noEmit && next build`, static export of 9 pages into `apps/web/dist`)
-- `npm test` (`20` engine tests + `14` API tests + `1` web test — `35/35` passing)
+- `npm test` (`22` engine tests + `19` API tests + `1` web test — `42/42` passing)
 - `npm run e2e` (`11`-stage live HTTP E2E + built PWA artifact verification)
 - `node scripts/release-gate.mjs` (verifies zero leaked `CG-*` keys or `x-cg-pro-api-key` headers in client JS, verifies `"Data by CoinGecko"` and `"computed by Runway Treasury"` strings, and validates `.env.example` placeholders)
 
@@ -357,82 +359,64 @@ npm run release-gate
 
 ## 15. Security Fixes Applied (Audit Remediation)
 
-This project underwent a comprehensive security audit, and the following fixes (F1–F13 + F2 + F8) have been applied. See `README-FIXES.md` for the complete audit spec with line-by-line patches and tests.
+This project underwent a security audit and implements contiguous controls **F1–F8**:
 
-### F1 — Owner-Only Auth on Mutating Routes ✅
+### F1 — Owner-Only Auth on Write Routes ✅
 
-**What's wrong:** `POST /api/v1/auth/watch` minted tokens for any address without signature validation. Watch tokens were accepted by 14 mutating endpoints including `DELETE /account`, `PUT /policy`, alert dismiss, push subscribe, webhook set, obligation/revenue writes — confirmed live with a probe returning `200`/`201`, and one probe wiped the account.
+**What's wrong:** `POST /api/v1/auth/watch` mints read-only preview tokens without signature validation; write routes must reject Watch tokens.
 
-**Fix:** Changed `requireAuth(req.headers)` → `requireAuth(req.headers, 'owner')` on all 14 mutating routes. Watch tokens now receive `403` on any write operation.
+**Fix:** `requireAuth(req.headers, 'owner')` is enforced on all 19 owner write/action routes (`/detect/refresh`, `/obligations*`, `/revenues*`, `/alerts/:id/dismiss`, `/policy` `PUT`, `/subscriptions/*`, `/actions/*`, `/payments*`, `DELETE /account`). Watch tokens strictly receive `403`.
 
-**Affected routes:**
-- `POST /api/v1/detect/refresh`
-- `POST /api/v1/obligations`
-- `POST /api/v1/obligations/:id/confirm`
-- `PUT/DELETE /api/v1/obligations/:id`
-- `POST /api/v1/revenues`
-- `POST /api/v1/revenues/:id/confirm`
-- `PUT/DELETE /api/v1/revenues/:id`
-- `POST /api/v1/alerts/:id/dismiss`
-- `PUT /api/v1/policy`
-- `POST /api/v1/subscriptions/push`
-- `DELETE /api/v1/subscriptions/push/:id`
-- `PUT /api/v1/subscriptions/webhook`
-- `DELETE /api/v1/account`
+### F2 — Watch-Mode Data Privacy & CORS Lock ✅
 
-### F2 — Watch-Mode Data Privacy ✅
+**What's wrong:** Watch sessions must not access owner-stored obligations, revenues, policy, or webhook config, and API CORS must not echo fallback origins to untrusted callers.
 
-**What's wrong:** Watch sessions could read stored obligations, revenues, policy, and webhook config keyed to any wallet address. This leaked another wallet's private payroll data to public viewers.
+**Fix:** Private read routes (`GET /obligations`, `GET /alerts`, `GET /policy`, `GET /subscriptions/webhook`) return `403` for Watch tokens; CORS emits `Access-Control-Allow-Origin` only for matched `ALLOWED_ORIGINS`.
 
-**Fix:** Watch sessions now receive **empty stored data + default policy**. Live on-chain snapshots still work in watch mode. Frontend (`TreasuryContext.tsx`) was updated to skip fetching stored data when `mode === 'watch'`.
+### F3 — JWT Secret Fail-Fast (incl. Placeholders) ✅
 
-**Result:** `GET /obligations`, `GET /alerts`, `GET /policy`, `GET /subscriptions/webhook` all return `403` for watch tokens, while owner tokens read/write normally.
+**What's wrong:** Weak, fallback, or `.env.example` placeholder `JWT_SECRET` values risked token forgery if `.env` was left unedited.
 
-### F3 — JWT Secret Fail-Fast ✅
+**Fix:** `loadConfigFromEnv()` **throws** if `JWT_SECRET` is missing, shorter than 32 chars, or matches placeholder patterns (unless `ALLOW_INSECURE_DEV_SECRET=true` in local tests).
 
-**What's wrong:** Insecure default `JWT_SECRET = 'dev-only-insecure-secret-change-me-32chars'` was used if not set in `.env`. Any node_modules install could generate valid tokens with the known secret.
+### F4 — Balance Guard for All Assets & 50 bps Slippage Cap ✅
 
-**Fix:** `loadConfigFromEnv()` now **throws** if `JWT_SECRET` is missing, weaker than 32 chars, or equal to the insecure default (unless `NODE_ENV=test`). Server will not start with insecure defaults.
+**What's wrong:** Payment checks must validate all SOL/SPL assets, and policy configuration must not permit excessive swap slippage.
 
-### F7 — Balance Guard for All Assets ✅
+**Fix:** Every asset verifies `amount <= availableUnits` (and `spendableNowUsd` for USDC) returning `422 INSUFFICIENT_BALANCE`, while `PUT /api/v1/policy` caps `maxSwapSlippageBps` at `50` bps.
 
-**What's wrong:** Payment balance check only applied to `USDC`, allowing unrestricted spending of other assets (SOL, mSOL, etc.) without verifying held balance.
+### F5 — Webhook SSRF, Redirect Block & HMAC Signing ✅
 
-**Fix:** Every asset now checks `amount > availableUnits` before deduction. USDC also keeps the original `amountUsd > spendableNowUsd` check. Over-spend throws `422 INSUFFICIENT_BALANCE`.
-
-### F8 — Webhook SSRF + HMAC Signing ✅
-
-**What's wrong:** `PUT /api/v1/subscriptions/webhook` accepted any `https://` URL including `localhost`/`127.0.0.1`, creating an SSRF vector. Scheduler deliveries had no HMAC signature, so anyone could forge webhook alerts.
+**What's wrong:** `PUT /api/v1/subscriptions/webhook` and scheduler deliveries must block localhost/private IPs, HTTP redirects, and unsigned payloads.
 
 **Fix:**
-- **HTTPS-only + private-IP blocking**: `localhost`/`127.0.0.1`/link-local addresses blocked via DNS resolution + `isPrivateIp()` check
-- **Host allowlist**: Optional `WEBHOOK_ALLOWED_HOSTS` env var
-- **Per-wallet HMAC secret**: `db.getOrCreateWebhookSecret()` generates 32-byte hex secret; every delivery includes `x-runway-signature: sha256=<hex>`
-- **DNS rebinding protection**: Resolves hostname IPs and rejects any that are private
+- **HTTPS-only + private-IP blocking** at both registration (`PUT /webhook`) and delivery (`scheduler.ts`), resolving DNS to block private/link-local IPs
+- **`redirect: 'error'` + 5s timeout** on webhook dispatch fetch calls
+- **Per-wallet HMAC secret**: every delivery includes `x-runway-signature: sha256=<hex>`
 
-### F11 — 64 KB Body Cap ✅
+### F6 — 64 KB Body Cap ✅
 
-**What's wrong:** No request body size limit, enabling DoS via oversized POST bodies.
+**What's wrong:** Unbounded POST bodies create memory-exhaustion risk.
 
-**Fix:** Added 64 KB (`64 * 1024` bytes) body cap. Requests exceeding `413 PAYLOAD_TOO_LARGE`.
+**Fix:** Added 64 KB (`64 * 1024` bytes) body cap returning `413 PAYLOAD_TOO_LARGE`.
 
-### F12 — 500 Error Masking ✅
+### F7 — 500 Error Masking ✅
 
-**What's wrong:** 500 responses leaked raw `err.message` to clients, exposing internal stack traces and system details.
+**What's wrong:** Unhandled 500 responses must never leak internal stack traces or system details to clients.
 
-**Fix:** Server now `console.error('[runway-api] unhandled error', err)` and returns generic `"Internal server error."` to clients. Raw details never leave the server process.
+**Fix:** Server logs details via `console.error('[runway-api] unhandled error', err)` and returns generic `"Internal server error."`.
 
-### F13 — Base64url Signature Comparison ✅
+### F8 — Constant-Time Base64url Signature Comparison ✅
 
-**What's wrong:** `verifyJwt` compared JWT signature strings as UTF-8 text, which is vulnerable to encoding attacks and not constant-time.
+**What's wrong:** UTF-8 string comparison of JWT signatures risks timing variance and encoding ambiguity.
 
-**Fix:** Signatures now decoded via `base64UrlDecode()` → `Buffer.from(sig, 'base64url')` → byte-level comparison.
+**Fix:** Decodes signatures via `base64UrlDecode()` and verifies raw bytes with `crypto.timingSafeEqual`.
 
 ---
 
 ## 16. Attribution & Non-Custodial Guardrails
 
-- **Data Attribution**: Market pricing, balances, transfer streams, and historical candles are **[Data by CoinGecko](https://www.coingecko.com)**, linked with CoinGecko attribution badges wherever CoinGecko data is displayed (`HomeView`, `ObligationsView`, `StressView`, `WhyDrawer`, `SettingsDrawer`, and `LandingView`).
+- **Data Attribution**: Market pricing, balances, transfer streams, and historical candles are **[Data by CoinGecko](https://www.coingecko.com)**, linked with CoinGecko attribution badges wherever CoinGecko data is displayed (`HomeView`, `ObligationsView`, `StressView`, `GuardView`, `WhyDrawer`, `DocsSection`, and `LandingView`).
 - **Computed Metrics Disclosure**: All runway days, underfunded breach dates, stress outcomes, burn classifications, and alert severities are **Runway metrics computed by Runway Treasury** (our proprietary formulas, not CoinGecko API fields).
 - **Security Guarantee**: API keys stay exclusively in `.env` on the server proxy; clients never handle `x-cg-pro-api-key`; no private keys or seed phrases are ever requested or stored; users can delete all stored session data at any time via `DELETE /api/v1/account`.
 - **Release Gate**: `node scripts/release-gate.mjs` runs on CI/CD to verify:
@@ -474,7 +458,7 @@ curl http://127.0.0.1:5173/
 
 # Release gate (full verification)
 node scripts/release-gate.mjs   # PASSED
-npm test                        # 35/35 pass
+npm test                        # 42/42 pass
 npm run e2e                     # 11-stage E2E PASSED
 ```
 

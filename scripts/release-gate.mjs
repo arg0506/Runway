@@ -36,7 +36,6 @@ function assertCleanDirectory(dir, label, allowHeaderName = false) {
     // the scanner script, and local .env (not .env.example)
     const base = path.basename(file);
     if (
-      file.endsWith('.md') ||
       file.endsWith('release-gate.mjs') ||
       (label === 'repo-source' && base === '.env' && base !== '.env.example')
     ) {
@@ -44,7 +43,9 @@ function assertCleanDirectory(dir, label, allowHeaderName = false) {
     }
     const content = fs.readFileSync(file, 'utf8');
     for (const pattern of FORBIDDEN_PATTERNS) {
-      if (allowHeaderName && pattern.source === 'x-cg-pro-api-key') continue;
+      if ((allowHeaderName || file.endsWith('.md')) && pattern.source === 'x-cg-pro-api-key') {
+        continue;
+      }
       pattern.lastIndex = 0;
       if (pattern.test(content)) {
         violations.push(`${label}: ${path.relative(ROOT, file)} matched ${pattern}`);

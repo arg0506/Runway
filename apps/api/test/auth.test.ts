@@ -2,7 +2,10 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { createApp } from '../src/app.ts';
+import { loadConfigFromEnv } from '../src/config.ts';
 import { encodeBase58 } from '../src/crypto.ts';
+import { AppDatabase } from '../src/db.ts';
+import { dispatchWebhookAlerts } from '../src/scheduler.ts';
 
 function generateSolanaKeypair() {
   const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
@@ -227,5 +230,91 @@ describe('Auth & Security (§13, §18)', () => {
     assert.equal(res.headers['x-content-type-options'], 'nosniff');
     assert.equal(res.headers['x-frame-options'], 'DENY');
     assert.ok(res.headers['content-security-policy']?.includes("default-src 'none'"));
+  });
+
+  it('rejects placeholder JWT_SECRET, restricts CORS origins, supports HEAD health, and bounds policy/webhook/CoinGecko errors', async () => {
+    assert.throws(() =>
+      loadConfigFromEnv({
+        JWT_SECRET: 'replace-with-64-char-random-secret',
+      }),
+    );
+
+    const cfg = loadConfigFromEnv({
+      JWT_SECRET: 'replace-with-64-char-random-secret',
+      COINGECKO_API_KEY: 'replace-with-your-key',
+      ALLOW_INSECURE_DEV_SECRET: 'true',
+    });
+    assert.equal(cfg.coingeckoApiKey, '');
+
+    // Foreign Origin must not get fallback allowedOrigins[0] header; HEAD /health returns 200
+    const app = createApp(testConfig, {
+      fetchImpl: async () => new Response('rate limited', { status: 429 }),
+    });
+    const headHealth = await app.inject({
+      method: 'HEAD',
+      url: '/api/v1/health',
+      headers: { origin: 'https://evil.example.com' },
+    });
+    assert.equal(headHealth.statusCode, 200);
+    assert.equal(headHealth.headers['access-control-allow-origin'], undefined);
+
+    // Owner token checks
+    const kp = generateSolanaKeypair();
+    const { message } = (
+      await app.inject({ method: 'POST', url: '/api/v1/auth/nonce', body: { address: kp.address } })
+    ).json();
+    const { session_token } = (
+      await app.inject({
+        method: 'POST',
+        url: '/api/v1/auth/verify',
+        body: { address: kp.address, message, signature: kp.signText(message) },
+      })
+    ).json();
+    const ownerAuth = { authorization: `Bearer ${session_token}` };
+
+    // Policy slippage cap > 50 bps must fail 400
+    const badPolicy = await app.inject({
+      method: 'PUT',
+      url: '/api/v1/policy',
+      headers: ownerAuth,
+      body: { maxSwapSlippageBps: 250 },
+    });
+    assert.equal(badPolicy.statusCode, 400);
+
+    // CoinGecko 429 propagates cleanly when API key is set (no silent fallback)
+    const cgErr = await app.inject({
+      method: 'GET',
+      url: '/api/v1/wallet/overview',
+      headers: ownerAuth,
+    });
+    assert.equal(cgErr.statusCode, 429);
+    assert.equal(cgErr.json().error.code, 'COINGECKO_RATE_LIMITED');
+
+    // Webhook delivery rejects DNS resolving to private IP
+    const memDb = new AppDatabase(':memory:');
+    memDb.saveWebhook(kp.address, 'https://rebind.example.com/hook');
+    const delivered = await dispatchWebhookAlerts(
+      kp.address,
+      [
+        {
+          id: 'a1',
+          walletAddress: kp.address,
+          type: 'PAYROLL_AT_RISK',
+          severity: 'CRITICAL',
+          metric: 'stable',
+          currentValue: '1',
+          threshold: '21',
+          message: 'shortfall',
+          status: 'OPEN',
+          cooldownUntil: null,
+          lastNotifiedAt: null,
+          observedAt: new Date().toISOString(),
+        },
+      ],
+      memDb,
+      async () => new Response('ok', { status: 200 }),
+      { resolveHost: async () => ['127.0.0.1'] },
+    );
+    assert.equal(delivered, false);
   });
 });

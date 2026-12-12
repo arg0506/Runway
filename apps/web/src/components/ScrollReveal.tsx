@@ -57,24 +57,39 @@ export function ScrollReveal({
 }
 
 export function ScrollProgressHairline() {
-  const [progress, setProgress] = useState(0);
+  const fillRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    const onScroll = () => {
+    let raf = 0;
+    const update = () => {
+      raf = 0;
+      const el = fillRef.current;
+      if (!el) return;
       const doc = document.documentElement;
       const maxScroll = Math.max(1, doc.scrollHeight - window.innerHeight);
-      setProgress(Math.min(1, Math.max(0, window.scrollY / maxScroll)));
+      const progress = Math.min(1, Math.max(0, window.scrollY / maxScroll));
+      el.style.transform = `scaleX(${progress})`;
     };
-    onScroll();
+
+    const onScroll = () => {
+      if (raf) return;
+      raf = window.requestAnimationFrame(update);
+    };
+
+    update();
     window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      if (raf) window.cancelAnimationFrame(raf);
+    };
   }, []);
 
   return (
     <div className="scroll-progress-track" aria-hidden="true">
       <div
+        ref={fillRef}
         className="scroll-progress-fill"
-        style={{ transform: `scaleX(${progress})` }}
+        style={{ transform: 'scaleX(0)' }}
       />
     </div>
   );

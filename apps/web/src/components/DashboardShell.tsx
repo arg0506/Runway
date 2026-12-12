@@ -345,7 +345,7 @@ export function DashboardShell({ activeTab }: { activeTab: DashboardTab }) {
           </div>
         )}
 
-        <main style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
+        <main key={activeTab} className="rw-view-enter" style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
           {activeTab === 'overview' && (
             <HomeView
               state={state}

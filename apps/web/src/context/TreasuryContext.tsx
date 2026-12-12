@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import type { Adapter, MessageSignerWalletAdapter } from '@solana/wallet-adapter-base';
 import { useWallet } from '@solana/wallet-adapter-react';
@@ -81,6 +81,43 @@ interface TreasuryContextValue {
   setIncludeRevenue: React.Dispatch<React.SetStateAction<boolean>>;
   setWebhookUrl: React.Dispatch<React.SetStateAction<string | null>>;
   sampleQuote: SwapQuoteResponse | null;
+}
+
+const SESSION_STORAGE_KEY = 'runway_auth_session';
+
+function readStoredSession(): AuthSession | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.sessionStorage.getItem(SESSION_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as AuthSession;
+    if (!parsed || typeof parsed.mode !== 'string' || typeof parsed.address !== 'string') {
+      return null;
+    }
+    if (parsed.mode !== 'sample') {
+      if (!parsed.token) return null;
+      if (parsed.expiresAt && Number.isFinite(Date.parse(parsed.expiresAt)) && Date.parse(parsed.expiresAt) <= Date.now()) {
+        window.sessionStorage.removeItem(SESSION_STORAGE_KEY);
+        return null;
+      }
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredSession(next: AuthSession | null): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (!next) {
+      window.sessionStorage.removeItem(SESSION_STORAGE_KEY);
+    } else {
+      window.sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(next));
+    }
+  } catch {
+    // ignore storage quota errors
+  }
 }
 
 const TreasuryContext = createContext<TreasuryContextValue | null>(null);
@@ -178,6 +215,7 @@ export function TreasuryProvider({ children }: { children: React.ReactNode }) {
         expiresAt: res.expires_at,
       };
       setSession(nextSession);
+      writeStoredSession(nextSession);
       await refreshLiveState(nextSession);
       navigateTab(pathname === '/guard' ? 'guard' : 'overview');
     } catch (err) {
@@ -206,14 +244,36 @@ export function TreasuryProvider({ children }: { children: React.ReactNode }) {
       // ignore storage read errors
     }
     void registerServiceWorker();
+    router.prefetch('/overview');
+    router.prefetch('/obligations');
+    router.prefetch('/stress');
+    router.prefetch('/guard');
+    router.prefetch('/docs');
     const params = new URLSearchParams(window.location.search);
     const watchParam = params.get('watch');
     if (watchParam) {
       void handleStartWatch(watchParam);
     } else if (params.get('sample') === '1') {
       handleStartSample();
-    } else if (params.get('tab') === 'watch') {
-      setConnectInitialTab('watch');
+    } else {
+      const restored = readStoredSession();
+      if (restored) {
+        if (restored.mode === 'sample') {
+          const initial = createInitialSampleInput();
+          setSampleInput(initial);
+          setSession(restored);
+          setState(computeSampleState(initial, 90, false));
+        } else {
+          setSession(restored);
+          void refreshLiveState(restored).catch(() => {
+            writeStoredSession(null);
+            setSession(null);
+            setState(null);
+          });
+        }
+      } else if (params.get('tab') === 'watch') {
+        setConnectInitialTab('watch');
+      }
     }
     if (window.location.pathname === '/guard') {
       const alertId = params.get('alert') ?? undefined;
@@ -308,6 +368,7 @@ export function TreasuryProvider({ children }: { children: React.ReactNode }) {
         expiresAt: verified.expires_at,
       };
       setSession(nextSession);
+      writeStoredSession(nextSession);
       await refreshLiveState(nextSession);
       navigateTab(pathname === '/guard' ? 'guard' : 'overview');
     } catch (err) {
@@ -339,6 +400,7 @@ export function TreasuryProvider({ children }: { children: React.ReactNode }) {
         expiresAt: verified.expires_at,
       };
       setSession(nextSession);
+      writeStoredSession(nextSession);
       await refreshLiveState(nextSession);
       navigateTab(pathname === '/guard' ? 'guard' : 'overview');
     } catch (err) {
@@ -352,12 +414,14 @@ export function TreasuryProvider({ children }: { children: React.ReactNode }) {
     setError(null);
     const initial = createInitialSampleInput();
     setSampleInput(initial);
-    setSession({
+    const nextSession: AuthSession = {
       mode: 'sample',
       address: 'SampleTreasury111111111111111111111111111111',
       token: null,
       expiresAt: null,
-    });
+    };
+    setSession(nextSession);
+    writeStoredSession(nextSession);
     setState(computeSampleState(initial, 90, false));
     if (
       pathname === '/guard' ||
@@ -372,6 +436,7 @@ export function TreasuryProvider({ children }: { children: React.ReactNode }) {
   };
 
   const handleDisconnect = () => {
+    writeStoredSession(null);
     setSession(null);
     setState(null);
     setSettingsOpen(false);
@@ -392,84 +457,111 @@ export function TreasuryProvider({ children }: { children: React.ReactNode }) {
     setState(computeSampleState(nextInput, 90, includeRevFlag, stressScenario));
   };
 
-  const watchSizing =
-    session?.mode === 'watch' && state
-      ? computeSwapSizing({
-          snapshot: state.snapshot,
-          obligations: state.obligations,
-          revenues: state.revenues,
-          asOfDate: state.snapshot.asOfDate,
-          policy: state.policy,
-        })
-      : null;
+  const watchSizing = useMemo(
+    () =>
+      session?.mode === 'watch' && state
+        ? computeSwapSizing({
+            snapshot: state.snapshot,
+            obligations: state.obligations,
+            revenues: state.revenues,
+            asOfDate: state.snapshot.asOfDate,
+            policy: state.policy,
+          })
+        : null,
+    [session?.mode, state],
+  );
 
   const watchSolPrice =
     state?.snapshot.valuation.items.find(
       (i) => !i.isStablecoin && (i.symbol.toUpperCase() === 'SOL' || i.symbol.toUpperCase() === 'WSOL'),
     )?.priceUsd ?? 0;
 
-  const sampleQuote: SwapQuoteResponse | null =
-    session?.mode === 'sample' && state
-      ? computeSampleSwapQuote(sampleInput, state.obligations, state.policy)
-      : session?.mode === 'watch' && state && watchSizing && watchSizing.sellUsd > 0
-        ? {
-            quote_id: 'watch-preview',
-            alert_id: state.alerts.find((a) => a.status === 'OPEN')?.id ?? null,
-            sell_asset: 'SOL',
-            sell_amount: watchSolPrice > 0 ? (watchSizing.sellUsd / watchSolPrice).toFixed(4) : '—',
-            sell_usd: watchSizing.sellUsd.toFixed(2),
-            buy_asset: 'USDC',
-            expected_out: watchSizing.sellUsd.toFixed(2),
-            min_out: (watchSizing.sellUsd * (1 - state.policy.maxSwapSlippageBps / 10_000)).toFixed(2),
-            price_impact_bps: 0,
-            slippage_bps: state.policy.maxSwapSlippageBps,
-            expires_at: new Date(Date.now() + 60_000).toISOString(),
-            remaining_gap_usd: watchSizing.remainingGapUsd.toFixed(2),
-            burn_reduction_needed_monthly_usd: watchSizing.burnReductionNeededMonthlyUsd.toFixed(2),
-            before: watchSizing.before,
-            after: watchSizing.after,
-            note: watchSizing.note,
-          }
-        : null;
+  const sampleQuote: SwapQuoteResponse | null = useMemo(() => {
+    if (session?.mode === 'sample' && state) {
+      return computeSampleSwapQuote(sampleInput, state.obligations, state.policy);
+    }
+    if (session?.mode === 'watch' && state && watchSizing && watchSizing.sellUsd > 0) {
+      return {
+        quote_id: 'watch-preview',
+        alert_id: state.alerts.find((a) => a.status === 'OPEN')?.id ?? null,
+        sell_asset: 'SOL',
+        sell_amount: watchSolPrice > 0 ? (watchSizing.sellUsd / watchSolPrice).toFixed(4) : '—',
+        sell_usd: watchSizing.sellUsd.toFixed(2),
+        buy_asset: 'USDC',
+        expected_out: watchSizing.sellUsd.toFixed(2),
+        min_out: (watchSizing.sellUsd * (1 - state.policy.maxSwapSlippageBps / 10_000)).toFixed(2),
+        price_impact_bps: 0,
+        slippage_bps: state.policy.maxSwapSlippageBps,
+        expires_at: new Date(Date.now() + 60_000).toISOString(),
+        remaining_gap_usd: watchSizing.remainingGapUsd.toFixed(2),
+        burn_reduction_needed_monthly_usd: watchSizing.burnReductionNeededMonthlyUsd.toFixed(2),
+        before: watchSizing.before,
+        after: watchSizing.after,
+        note: watchSizing.note,
+      };
+    }
+    return null;
+  }, [session?.mode, state, sampleInput, watchSizing, watchSolPrice]);
+
+  const contextValue = useMemo<TreasuryContextValue>(
+    () => ({
+      session,
+      state,
+      sampleInput,
+      busy,
+      error,
+      setError,
+      connectInitialTab,
+      setConnectInitialTab,
+      savedWallets,
+      includeRevenue,
+      webhookUrl,
+      why,
+      setWhy,
+      fixState,
+      setFixState,
+      payOpen,
+      setPayOpen,
+      solanaPayOpen,
+      setSolanaPayOpen,
+      settingsOpen,
+      setSettingsOpen,
+      navigateTab,
+      handleConnectOwner,
+      handleConnectMock,
+      handleStartWatch,
+      handleStartSample,
+      handleDisconnect,
+      refreshLiveState,
+      updateSample,
+      setState,
+      setIncludeRevenue,
+      setWebhookUrl,
+      sampleQuote,
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [
+      session,
+      state,
+      sampleInput,
+      busy,
+      error,
+      connectInitialTab,
+      savedWallets,
+      includeRevenue,
+      webhookUrl,
+      why,
+      fixState,
+      payOpen,
+      solanaPayOpen,
+      settingsOpen,
+      sampleQuote,
+      pathname,
+    ],
+  );
 
   return (
-    <TreasuryContext.Provider
-      value={{
-        session,
-        state,
-        sampleInput,
-        busy,
-        error,
-        setError,
-        connectInitialTab,
-        setConnectInitialTab,
-        savedWallets,
-        includeRevenue,
-        webhookUrl,
-        why,
-        setWhy,
-        fixState,
-        setFixState,
-        payOpen,
-        setPayOpen,
-        solanaPayOpen,
-        setSolanaPayOpen,
-        settingsOpen,
-        setSettingsOpen,
-        navigateTab,
-        handleConnectOwner,
-        handleConnectMock,
-        handleStartWatch,
-        handleStartSample,
-        handleDisconnect,
-        refreshLiveState,
-        updateSample,
-        setState,
-        setIncludeRevenue,
-        setWebhookUrl,
-        sampleQuote,
-      }}
-    >
+    <TreasuryContext.Provider value={contextValue}>
       {children}
     </TreasuryContext.Provider>
   );

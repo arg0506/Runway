@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { CashflowDayPoint } from '@runway/engine';
 
 interface ProjectionChartProps {
@@ -37,9 +37,6 @@ export function ProjectionChart({
   compact = false,
 }: ProjectionChartProps) {
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
-  const visible = series.slice(0, horizonDays + 1);
-  if (visible.length === 0) return null;
-
   const width = compact ? 520 : 760;
   const height = compact ? 185 : 255;
   const padL = compact ? 12 : 64;
@@ -47,31 +44,72 @@ export function ProjectionChart({
   const padT = 40;
   const padB = compact ? 16 : 30;
 
-  const values = visible.flatMap((p) => [p.stableBalanceUsd, p.marketBalanceUsd, 0]);
-  const minVal = Math.min(...values);
-  const maxVal = Math.max(...values, 100);
-  const range = Math.max(1, maxVal - minVal);
+  const geometry = useMemo(() => {
+    const visible = series.slice(0, horizonDays + 1);
+    if (visible.length === 0) return null;
 
-  const xFor = (dayOffset: number) =>
-    padL + (dayOffset / Math.max(1, horizonDays)) * (width - padL - padR);
-  const yFor = (val: number) =>
-    padT + ((maxVal - val) / range) * (height - padT - padB);
+    const values = visible.flatMap((p) => [p.stableBalanceUsd, p.marketBalanceUsd, 0]);
+    const minVal = Math.min(...values);
+    const maxVal = Math.max(...values, 100);
+    const range = Math.max(1, maxVal - minVal);
 
-  const stablePts = visible.map((p) => ({
-    x: xFor(p.dayOffset),
-    y: yFor(p.stableBalanceUsd),
-  }));
-  const marketPts = visible.map((p) => ({
-    x: xFor(p.dayOffset),
-    y: yFor(p.marketBalanceUsd),
-  }));
+    const xFor = (dayOffset: number) =>
+      padL + (dayOffset / Math.max(1, horizonDays)) * (width - padL - padR);
+    const yFor = (val: number) =>
+      padT + ((maxVal - val) / range) * (height - padT - padB);
 
-  const stablePath = buildSmoothPath(stablePts);
-  const marketPath = buildSmoothPath(marketPts);
+    const stablePts = visible.map((p) => ({
+      x: xFor(p.dayOffset),
+      y: yFor(p.stableBalanceUsd),
+    }));
+    const marketPts = visible.map((p) => ({
+      x: xFor(p.dayOffset),
+      y: yFor(p.marketBalanceUsd),
+    }));
 
-  const bottomY = height - padB;
-  const zeroY = yFor(0);
-  const stableAreaPath = `${stablePath} L ${stablePts[stablePts.length - 1]!.x.toFixed(1)} ${bottomY.toFixed(1)} L ${stablePts[0]!.x.toFixed(1)} ${bottomY.toFixed(1)} Z`;
+    const stablePath = buildSmoothPath(stablePts);
+    const marketPath = buildSmoothPath(marketPts);
+
+    const bottomY = height - padB;
+    const zeroY = yFor(0);
+    const stableAreaPath = `${stablePath} L ${stablePts[stablePts.length - 1]!.x.toFixed(1)} ${bottomY.toFixed(1)} L ${stablePts[0]!.x.toFixed(1)} ${bottomY.toFixed(1)} Z`;
+
+    return {
+      visible,
+      minVal,
+      maxVal,
+      xFor,
+      yFor,
+      stablePath,
+      marketPath,
+      bottomY,
+      zeroY,
+      stableAreaPath,
+    };
+  }, [series, horizonDays, width, height, padL, padR, padT, padB]);
+
+  if (!geometry) return null;
+
+  const {
+    visible,
+    minVal,
+    maxVal,
+    xFor,
+    yFor,
+    stablePath,
+    marketPath,
+    bottomY,
+    zeroY,
+    stableAreaPath,
+  } = geometry;
+
+  const handlePointerScrub = (clientX: number, rect: DOMRect) => {
+    const svgX = ((clientX - rect.left) / Math.max(1, rect.width)) * width;
+    const plotW = Math.max(1, width - padL - padR);
+    const ratio = Math.min(1, Math.max(0, (svgX - padL) / plotW));
+    const nextIdx = Math.min(visible.length - 1, Math.max(0, Math.round(ratio * (visible.length - 1))));
+    setHoveredIdx((prev) => (prev === nextIdx ? prev : nextIdx));
+  };
 
   const defaultIdx =
     stableUnderfundedDay !== null && stableUnderfundedDay <= horizonDays
@@ -119,8 +157,11 @@ export function ProjectionChart({
           height: 'auto',
           touchAction: 'pan-y',
           overflow: 'visible',
+          cursor: 'crosshair',
         }}
-        onMouseLeave={() => setHoveredIdx(null)}
+        onPointerMove={(e) => handlePointerScrub(e.clientX, e.currentTarget.getBoundingClientRect())}
+        onPointerDown={(e) => handlePointerScrub(e.clientX, e.currentTarget.getBoundingClientRect())}
+        onPointerLeave={() => setHoveredIdx(null)}
       >
         <defs>
           <linearGradient id="rwBlueFill" x1="0" y1="0" x2="0" y2="1">
@@ -222,21 +263,6 @@ export function ProjectionChart({
               d{d}
             </text>
           ))}
-
-        {/* Interactive hover/tap columns */}
-        {visible.map((p, idx) => (
-          <rect
-            key={p.dayOffset}
-            x={xFor(p.dayOffset) - (width - padL - padR) / (2 * Math.max(1, horizonDays))}
-            y={padT - 12}
-            width={(width - padL - padR) / Math.max(1, horizonDays)}
-            height={height - padT - padB + 12}
-            fill="transparent"
-            style={{ cursor: 'crosshair' }}
-            onMouseEnter={() => setHoveredIdx(idx)}
-            onClick={() => setHoveredIdx(idx)}
-          />
-        ))}
       </svg>
 
       {!compact && activePoint.events.length > 0 && (

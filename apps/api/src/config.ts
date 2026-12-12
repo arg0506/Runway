@@ -15,14 +15,25 @@ export interface AppConfig {
   webhookAllowedHosts?: string[];
 }
 
+export function isPlaceholderSecret(value: string): boolean {
+  const normalized = value.trim().toLowerCase();
+  if (!normalized) return true;
+  return (
+    normalized.startsWith('replace-with-') ||
+    normalized.includes('changeme') ||
+    normalized.includes('change-me') ||
+    normalized === 'dev-only-insecure-secret-change-me-32chars'
+  );
+}
+
 export function loadConfigFromEnv(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const fallbackSecret = 'dev-only-insecure-secret-change-me-32chars';
   const jwtSecret = env['JWT_SECRET'] ?? '';
   const allowInsecure = env['ALLOW_INSECURE_DEV_SECRET'] === 'true';
 
-  if (!allowInsecure && (jwtSecret.length < 32 || jwtSecret === fallbackSecret)) {
+  if (!allowInsecure && (jwtSecret.length < 32 || isPlaceholderSecret(jwtSecret))) {
     throw new Error(
-      'JWT_SECRET must be set to a random value of at least 32 characters. ' +
+      'JWT_SECRET must be set to a non-placeholder random value of at least 32 characters. ' +
         "Generate one with: node -e \"console.log(require('crypto').randomBytes(48).toString('base64url'))\"",
     );
   }
@@ -50,7 +61,10 @@ export function loadConfigFromEnv(env: NodeJS.ProcessEnv = process.env): AppConf
           .map((s) => s.trim())
           .filter(Boolean)
       : defaultAllowedOrigins,
-    coingeckoApiKey: env['COINGECKO_API_KEY'] ?? '',
+    coingeckoApiKey: (() => {
+      const raw = (env['COINGECKO_API_KEY'] ?? '').trim();
+      return isPlaceholderSecret(raw) ? '' : raw;
+    })(),
     coingeckoBaseUrl: env['COINGECKO_BASE_URL'] ?? 'https://pro-api.coingecko.com/api/v3',
     solanaRpcUrl: env['SOLANA_RPC_URL'] ?? 'https://api.mainnet-beta.solana.com',
     swapApiBaseUrl: env['SWAP_API_BASE_URL'] ?? 'https://lite-api.jup.ag/swap/v1',

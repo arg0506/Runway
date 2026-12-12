@@ -10,6 +10,7 @@ import type { CoinGeckoClient } from './coingecko.ts';
 import type { AppConfig } from './config.ts';
 import { randomId } from './crypto.ts';
 import type { AppDatabase, StoredAlert } from './db.ts';
+import { assertSafeWebhookUrl, defaultResolveHost } from './security.ts';
 import { dispatchWebPushAlerts } from './webpush.ts';
 
 export async function syncWalletAlerts(input: {
@@ -134,10 +135,18 @@ export async function dispatchWebhookAlerts(
   alerts: StoredAlert[],
   db: AppDatabase,
   fetchImpl: typeof fetch = fetch,
+  options?: {
+    allowedHosts?: string[];
+    resolveHost?: (hostname: string) => Promise<string[]>;
+  },
 ): Promise<boolean> {
   const webhookUrl = db.getWebhookUrl(walletAddress);
   if (!webhookUrl || alerts.length === 0) return false;
   try {
+    const resolver =
+      options?.resolveHost ?? (fetchImpl === fetch ? defaultResolveHost : undefined);
+    await assertSafeWebhookUrl(webhookUrl, options?.allowedHosts ?? [], resolver);
+
     const body = JSON.stringify({
       service: 'runway-treasury',
       wallet_address: walletAddress,
@@ -161,6 +170,8 @@ export async function dispatchWebhookAlerts(
       method: 'POST',
       headers,
       body,
+      redirect: 'error',
+      signal: AbortSignal.timeout(5000),
     });
     return res.ok;
   } catch {

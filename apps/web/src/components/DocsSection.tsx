@@ -136,9 +136,9 @@ const NAV_ITEMS: DocNavItem[] = [
     id: 'security',
     num: '11',
     title: 'Security Audit Fixes',
-    kicker: 'F1–F13 REMEDIATION',
+    kicker: 'F1–F8 REMEDIATION',
     group: 'Integrations & Security',
-    keywords: 'security audit f1 f2 f3 f7 f8 f11 f12 f13 ssrf hmac jwt body cap',
+    keywords: 'security audit f1 f2 f3 f4 f5 f6 f7 f8 ssrf hmac jwt body cap',
   },
   {
     id: 'reference',
@@ -164,23 +164,25 @@ const APP_ROUTES = [
   { route: '/app', screen: 'ConnectView.tsx', desc: 'Wallet Standard SIWS sign-in, Watch-Only presets & input, and Sample launch' },
   { route: '/overview', screen: 'HomeView.tsx', desc: 'Dual runway cards, 90d cashflow chart, SPL holdings with pool depth warnings, brief & CSV' },
   { route: '/obligations', screen: 'ObligationsView.tsx', desc: '120d auto-detected payroll & burn queue, confirmation toggles, revenue streams, and Solscan links' },
-  { route: '/stress', screen: 'StressView.tsx', desc: 'SOL crash shocks (−30%/−50%), 0ms What-If rebalance slider, and 365d CoinGecko replay' },
+  { route: '/stress', screen: 'StressView.tsx', desc: 'SOL crash shocks (−30%/−50%), What-If rebalance preview, and 365d CoinGecko replay' },
   { route: '/guard', screen: 'GuardView.tsx', desc: 'Depeg & 21d payroll alerts, Jupiter swap sizing + Squads export, Solana Pay URI, and Web Push' },
 ];
 
 const API_ENDPOINTS = [
-  { endpoint: '/health', method: 'GET', auth: 'Public', purpose: 'Service liveness & timestamp' },
+  { endpoint: '/health · /api/{,v1/}health', method: 'GET / HEAD', auth: 'Public', purpose: 'Service liveness & timestamp' },
   { endpoint: '/api/v1/sample', method: 'GET', auth: 'Public', purpose: '§6.9 deterministic reference treasury snapshot' },
   { endpoint: '/api/v1/auth/{nonce,verify,watch}', method: 'POST', auth: 'Public', purpose: 'SIWS nonce challenge, Ed25519 verify & watch-only JWT' },
+  { endpoint: '/api/v1/subscriptions/push/vapid-key', method: 'GET', auth: 'Public', purpose: 'Public VAPID key for Web Push subscription registration' },
   { endpoint: '/api/v1/wallet/overview', method: 'GET', auth: 'Watch / Owner', purpose: 'Proxied CoinGecko balances, pool liquidity & freshness metadata' },
   { endpoint: '/api/v1/treasury/runway', method: 'GET', auth: 'Watch / Owner', purpose: 'Stable/Market/Net runway & 90-day daily projection' },
   { endpoint: '/api/v1/treasury/{stress-test,stress/replay}', method: 'POST / GET', auth: 'Watch / Owner', purpose: 'Custom drawdown shocks & 365d CoinGecko crash replay' },
   { endpoint: '/api/v1/detect/refresh', method: 'POST', auth: 'Owner', purpose: '120-day SPL transfer scan & recurring payroll/revenue clustering' },
-  { endpoint: '/api/v1/{obligations,revenues}', method: 'GET / POST / PUT / DELETE', auth: 'Owner', purpose: 'Confirm/edit recurring burn & 0.7× expected revenue streams' },
-  { endpoint: '/api/v1/{alerts,policy}', method: 'GET / PUT', auth: 'Owner', purpose: 'Active Runway Guard alerts, hysteresis state & threshold policy' },
-  { endpoint: '/api/v1/subscriptions/{push,webhook}', method: 'GET / POST / PUT / DELETE', auth: 'Owner', purpose: 'VAPID Web Push subscriptions & SSRF-hardened HMAC webhooks' },
-  { endpoint: '/api/v1/actions/swap/{quote,build}', method: 'POST', auth: 'Owner', purpose: 'Jupiter quote sizing & simulated unsigned Base64 transaction' },
-  { endpoint: '/api/v1/payments', method: 'POST', auth: 'Owner', purpose: 'Guarded payroll disbursement validation & spendable_now check' },
+  { endpoint: '/api/v1/obligations{,/:id,:id/confirm,:id/ignore}', method: 'GET / POST / PUT / DELETE', auth: 'Owner', purpose: 'Read obligations & revenues; create/confirm/ignore/edit recurring burn' },
+  { endpoint: '/api/v1/revenues{,/:id,:id/confirm}', method: 'POST / PUT / DELETE', auth: 'Owner', purpose: 'Create/confirm/edit/delete 0.7× expected revenue streams (read via /obligations)' },
+  { endpoint: '/api/v1/{alerts,alerts/:id/dismiss,policy}', method: 'GET / POST / PUT', auth: 'Owner', purpose: 'Active Runway Guard alerts, cooldown dismissals & threshold policy (<=50 bps slippage)' },
+  { endpoint: '/api/v1/subscriptions/{push,push/:id,webhook}', method: 'GET / POST / PUT / DELETE', auth: 'Owner', purpose: 'VAPID Web Push subscriptions & SSRF-hardened HMAC webhooks' },
+  { endpoint: '/api/v1/actions/swap/{quote,build} · /actions/:id/report', method: 'POST', auth: 'Owner', purpose: 'Jupiter quote sizing, simulated unsigned Base64 tx & confirmation reporting' },
+  { endpoint: '/api/v1/payments · /payments/:id/build', method: 'POST', auth: 'Owner', purpose: 'Guarded payroll disbursement validation & unsigned SPL/SOL tx build' },
   { endpoint: '/api/v1/account', method: 'DELETE', auth: 'Owner', purpose: 'Delete all persisted workspace data for the wallet' },
 ];
 
@@ -208,14 +210,14 @@ const COINGECKO_USAGE = [
 ];
 
 const SECURITY_FIXES = [
-  { id: 'F1', title: 'Owner-Only Auth on 14 Mutating Routes', risk: 'Watch tokens could mutate obligations, policy, webhooks, or delete account data.', fix: 'Enforced requireAuth(req.headers, "owner") on all 14 write routes; Watch tokens strictly receive 403.' },
-  { id: 'F2', title: 'Watch-Mode Data Privacy', risk: 'Watch tokens could read another wallet’s saved payroll, obligations, policy, or webhook URL.', fix: 'Private read routes return 403 for Watch sessions; public watch mode only inspects live on-chain snapshots.' },
-  { id: 'F3', title: 'JWT Secret Fail-Fast', risk: 'Weak or fallback dev JWT secret allowed forged tokens if .env was misconfigured.', fix: 'loadConfigFromEnv() throws on startup if JWT_SECRET is missing, < 32 chars, or matches the dev placeholder.' },
-  { id: 'F7', title: 'All-Asset Balance Guard', risk: 'Payment balance validation previously checked only USDC, missing SOL/other SPL overspends.', fix: 'Every asset verifies amount <= availableUnits before building a transaction, returning 422 INSUFFICIENT_BALANCE.' },
-  { id: 'F8', title: 'Webhook SSRF & Per-Wallet HMAC', risk: 'Webhooks allowed localhost/private IP targets and delivered unsigned payloads.', fix: 'Enforces HTTPS-only, DNS resolution private-IP blocking (anti-rebinding), optional host allowlist, and sha256 HMAC signatures.' },
-  { id: 'F11', title: '64 KB Request Body Cap', risk: 'Unbounded POST bodies opened memory exhaustion / DoS vectors.', fix: 'API rejects request bodies exceeding 64 KB (65,536 bytes) with 413 PAYLOAD_TOO_LARGE.' },
-  { id: 'F12', title: '500 Internal Error Masking', risk: 'Unhandled exceptions exposed stack traces and internal messages to clients.', fix: 'Logs full details server-side and returns a generic "Internal server error." payload to callers.' },
-  { id: 'F13', title: 'Constant-Time Base64url JWT Check', risk: 'UTF-8 string signature checks risked encoding ambiguity and timing variance.', fix: 'Decodes JWT signatures to raw bytes via base64url and verifies with constant-time comparison.' },
+  { id: 'F1', title: 'Owner-Only Auth on All Write Routes', risk: 'Watch tokens could mutate obligations, policy, webhooks, payments, or delete account data.', fix: 'Enforced requireAuth(req.headers, "owner") on all 19 owner write/action routes; Watch tokens strictly receive 403.' },
+  { id: 'F2', title: 'Watch-Mode Data Privacy & CORS Lock', risk: 'Watch tokens or foreign origins could read another wallet’s saved obligations, policy, or webhook URL.', fix: 'Private read routes return 403 for Watch sessions; CORS only echoes matched allowedOrigins with no localhost fallback.' },
+  { id: 'F3', title: 'JWT Secret Fail-Fast (incl. Placeholders)', risk: 'Weak or .env.example placeholder JWT secrets allowed forged tokens if .env was misconfigured.', fix: 'loadConfigFromEnv() throws on startup if JWT_SECRET is missing, < 32 chars, or matches placeholder patterns.' },
+  { id: 'F4', title: 'All-Asset Balance & 50 bps Slippage Guard', risk: 'Payment/policy validation could miss non-USDC overspends or relax slippage above 50 bps.', fix: 'Every asset verifies amount <= availableUnits before building transactions (422 INSUFFICIENT_BALANCE) and PUT /policy caps slippage at 50 bps.' },
+  { id: 'F5', title: 'Webhook SSRF, Redirect Block & HMAC', risk: 'Webhooks could target localhost/private IPs via DNS rebinding or HTTP redirects and deliver unsigned payloads.', fix: 'Enforces HTTPS-only, registration & delivery DNS private-IP checks, redirect: "error", timeout, optional host allowlist, and sha256 HMAC.' },
+  { id: 'F6', title: '64 KB Request Body Cap', risk: 'Unbounded POST bodies opened memory exhaustion / DoS vectors.', fix: 'API rejects request bodies exceeding 64 KB (65,536 bytes) with 413 PAYLOAD_TOO_LARGE.' },
+  { id: 'F7', title: '500 Internal Error Masking', risk: 'Unhandled exceptions exposed stack traces and internal messages to clients.', fix: 'Logs full details server-side and returns a generic "Internal server error." payload to callers.' },
+  { id: 'F8', title: 'Constant-Time Base64url JWT Check', risk: 'UTF-8 string signature checks risked encoding ambiguity and timing variance.', fix: 'Decodes JWT signatures to raw bytes via base64url and verifies with constant-time timingSafeEqual.' },
 ];
 
 const BENCHMARK_ROWS = [
@@ -707,7 +709,7 @@ export function DocsSection({
                   </div>
                   <div className="lp-doc-mini-card">
                     <strong>4. Stress Lab &amp; 365d Crash Replay</strong>
-                    <p>Test custom −30%/−50% SOL shocks, expense hikes, 0ms What-If rebalances, or replay real worst 7d/30d/90d CoinGecko drawdowns.</p>
+                    <p>Test custom −30%/−50% SOL shocks, expense hikes, live What-If rebalances, or replay real worst 7d/30d/90d CoinGecko drawdowns.</p>
                   </div>
                   <div className="lp-doc-mini-card">
                     <strong>5. Sized Jupiter Swaps &amp; Solana Pay</strong>
@@ -961,7 +963,7 @@ export function DocsSection({
                 <div className="lp-doc-card-head">
                   <div>
                     <span className="lp-doc-num">11 · AUDIT REMEDIATION</span>
-                    <h2 className="lp-doc-h3">Security Hardening &amp; Fixes (F1–F13)</h2>
+                    <h2 className="lp-doc-h3">Security Hardening &amp; Fixes (F1–F8)</h2>
                   </div>
                   <span className="lp-doc-badge">
                     <ShieldCheck size={13} /> Hardened
@@ -1010,7 +1012,7 @@ export function DocsSection({
                     <h2 className="lp-doc-h3">Application Routes &amp; Endpoints</h2>
                   </div>
                   <span className="lp-doc-badge">
-                    <Code2 size={13} /> 7 Pages · 13 APIs
+                    <Code2 size={13} /> 7 Pages · 15 Route Groups
                   </span>
                 </div>
 
@@ -1076,7 +1078,7 @@ export function DocsSection({
                     <span className="lp-doc-num">13 · LOCAL SETUP &amp; RELEASE GATE</span>
                     <h2 className="lp-doc-h3">Run Locally, Verify &amp; Ship Safely</h2>
                   </div>
-                  <span className="lp-doc-badge">Node.js ≥ 20</span>
+                  <span className="lp-doc-badge">Node.js ≥ 24</span>
                 </div>
 
                 <p className="lp-doc-summary">
@@ -1100,7 +1102,7 @@ npm run dev:web`}
 
                 <CopyCommandBlock
                   title="2. Run Tests, E2E & Release Gate"
-                  code={`npm test                       # Engine (21) + API (15) + Web (1) tests
+                  code={`npm test                       # Engine (22) + API (19) + Web (1) = 42 tests
 npm run e2e                    # 11-stage live HTTP E2E verification
 npm run release-gate           # Build + Tests + E2E + Secret & Attribution Gate`}
                 />

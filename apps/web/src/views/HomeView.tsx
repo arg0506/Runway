@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -48,7 +48,10 @@ export function HomeView({
   const [bucketFilter, setBucketFilter] = useState<'all' | 'stable' | 'volatile'>('all');
   const [showBrief, setShowBrief] = useState(false);
 
-  const brief = buildExecutiveBrief(snapshot, state.obligations, state.revenues);
+  const brief = useMemo(
+    () => buildExecutiveBrief(snapshot, state.obligations, state.revenues),
+    [snapshot, state.obligations, state.revenues],
+  );
 
   const handleExportCsv = () => {
     const csv = buildTreasuryReportCsv(snapshot, state.obligations, state.revenues);
@@ -65,15 +68,20 @@ export function HomeView({
     alerts.find((a) => a.status === 'OPEN' && a.severity === 'CRITICAL') ??
     alerts.find((a) => a.status === 'OPEN');
 
-  const upcomingEvents = snapshot.cashflow.stableSeries
-    .filter((pt) => pt.events.length > 0)
-    .slice(0, 5);
+  const upcomingEvents = useMemo(
+    () => snapshot.cashflow.stableSeries.filter((pt) => pt.events.length > 0).slice(0, 5),
+    [snapshot.cashflow.stableSeries],
+  );
 
-  const filteredHoldings = snapshot.valuation.items.filter((h) => {
-    if (bucketFilter === 'stable') return !h.excludedFromLiquid && h.isStablecoin;
-    if (bucketFilter === 'volatile') return !h.excludedFromLiquid && !h.isStablecoin;
-    return true;
-  });
+  const filteredHoldings = useMemo(
+    () =>
+      snapshot.valuation.items.filter((h) => {
+        if (bucketFilter === 'stable') return !h.excludedFromLiquid && h.isStablecoin;
+        if (bucketFilter === 'volatile') return !h.excludedFromLiquid && !h.isStablecoin;
+        return true;
+      }),
+    [snapshot.valuation.items, bucketFilter],
+  );
 
   const openWhyStable = () =>
     onOpenWhy({

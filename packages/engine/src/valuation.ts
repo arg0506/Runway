@@ -14,14 +14,24 @@ export function valuateHoldings(holdings: HoldingInput[]): ValuationResult {
 
   const items: ValuatedHolding[] = holdings.map((h) => {
     const excludedFromLiquid = Boolean(h.isStakedOrLocked);
-    const valueUsd =
-      h.priceUsd === null || !Number.isFinite(h.priceUsd) ? null : h.amount * h.priceUsd;
+    const safeAmount = Number.isFinite(h.amount) && h.amount >= 0 ? h.amount : 0;
+    const safePrice =
+      h.priceUsd === null || !Number.isFinite(h.priceUsd) || h.priceUsd < 0
+        ? null
+        : h.priceUsd;
+    const valueUsd = safePrice === null ? null : safeAmount * safePrice;
+    const safeEstimatedUsd =
+      h.estimatedValueUsd !== undefined &&
+      Number.isFinite(h.estimatedValueUsd) &&
+      h.estimatedValueUsd > 0
+        ? h.estimatedValueUsd
+        : 0;
 
     if (!excludedFromLiquid) {
       if (valueUsd === null) {
         unpricedCount += 1;
         priceUnavailableMints.push(h.mint);
-        unpricedEstimatedUsd += h.estimatedValueUsd ?? 0;
+        unpricedEstimatedUsd += safeEstimatedUsd;
       } else if (h.isStablecoin) {
         stableUsd += valueUsd;
       } else {
@@ -31,6 +41,8 @@ export function valuateHoldings(holdings: HoldingInput[]): ValuationResult {
 
     return {
       ...h,
+      amount: safeAmount,
+      priceUsd: safePrice,
       valueUsd,
       excludedFromLiquid,
     };
