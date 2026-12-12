@@ -69,6 +69,11 @@ export class CoinGeckoClient {
     }
 
     const json = (await res.json()) as T;
+    if (this.cache.size > 200) {
+      for (const [k, entry] of this.cache) {
+        if (entry.expiresAtMs <= now) this.cache.delete(k);
+      }
+    }
     this.cache.set(path, {
       value: json,
       fetchedAtMs: now,
@@ -219,18 +224,39 @@ export class CoinGeckoClient {
       };
     }
 
-    // Best-effort keyless CoinGecko spot prices for SOL, USDC, USDT
+    // Best-effort keyless CoinGecko spot prices for SOL, USDC, USDT (cached 30s)
     try {
-      const priceRes = await this.fetchImpl(
-        'https://api.coingecko.com/api/v3/simple/price?ids=solana,usd-coin,tether&vs_currencies=usd',
-        { headers: { accept: 'application/json' } },
-      );
-      if (priceRes.ok) {
-        const prices = (await priceRes.json()) as {
-          solana?: { usd?: number };
-          'usd-coin'?: { usd?: number };
-          tether?: { usd?: number };
-        };
+      const spotCacheKey = '__public_spot_prices__';
+      const nowMs = Date.now();
+      const cachedSpot = this.cache.get(spotCacheKey) as
+        | CacheEntry<{
+            solana?: { usd?: number };
+            'usd-coin'?: { usd?: number };
+            tether?: { usd?: number };
+          }>
+        | undefined;
+      let prices = cachedSpot && cachedSpot.expiresAtMs > nowMs ? cachedSpot.value : null;
+
+      if (!prices) {
+        const priceRes = await this.fetchImpl(
+          'https://api.coingecko.com/api/v3/simple/price?ids=solana,usd-coin,tether&vs_currencies=usd',
+          { headers: { accept: 'application/json' } },
+        );
+        if (priceRes.ok) {
+          prices = (await priceRes.json()) as {
+            solana?: { usd?: number };
+            'usd-coin'?: { usd?: number };
+            tether?: { usd?: number };
+          };
+          this.cache.set(spotCacheKey, {
+            value: prices,
+            fetchedAtMs: nowMs,
+            expiresAtMs: nowMs + 30_000,
+          });
+        }
+      }
+
+      if (prices) {
         holdings = holdings.map((h) => {
           if (h.mint === WRAPPED_SOL_MINT && prices.solana?.usd !== undefined) {
             return { ...h, priceUsd: prices.solana.usd, observedAt };
