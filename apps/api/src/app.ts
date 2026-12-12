@@ -179,6 +179,11 @@ export function createApp(config: AppConfig, deps: AppDependencies = {}) {
   const rateBuckets = new Map<string, { count: number; resetAt: number }>();
   function checkRateLimit(key: string, limit = 120): void {
     const now = Date.now();
+    if (rateBuckets.size > 500) {
+      for (const [k, entry] of rateBuckets) {
+        if (entry.resetAt <= now) rateBuckets.delete(k);
+      }
+    }
     const bucket = rateBuckets.get(key);
     if (!bucket || bucket.resetAt <= now) {
       rateBuckets.set(key, { count: 1, resetAt: now + 60_000 });
@@ -256,6 +261,7 @@ export function createApp(config: AppConfig, deps: AppDependencies = {}) {
     const responseHeaders: Record<string, string> = {
       'content-type': 'application/json; charset=utf-8',
       'access-control-allow-origin': corsOrigin,
+      ...(corsOrigin !== '*' ? { vary: 'Origin' } : {}),
       'access-control-allow-methods': 'GET,POST,PUT,DELETE,OPTIONS',
       'access-control-allow-headers': 'Content-Type,Authorization',
       'x-content-type-options': 'nosniff',
@@ -429,10 +435,10 @@ export function createApp(config: AppConfig, deps: AppDependencies = {}) {
 
       if (method === 'GET' && pathname === '/api/v1/treasury/runway') {
         const claims = requireAuth(req.headers);
-        const horizonDays = Math.min(
-          365,
-          Math.max(7, Number(parsedUrl.searchParams.get('horizon_days') ?? 90)),
-        );
+        const rawHorizon = Number(parsedUrl.searchParams.get('horizon_days') ?? 90);
+        const horizonDays = Number.isFinite(rawHorizon)
+          ? Math.min(365, Math.max(7, rawHorizon))
+          : 90;
         const includeRevenue = parsedUrl.searchParams.get('include_revenue') === 'true';
 
         const { holdings, dataQuality, attribution } = await coingecko.getWalletHoldings(
@@ -656,14 +662,18 @@ export function createApp(config: AppConfig, deps: AppDependencies = {}) {
           throw new HttpError(404, 'NOT_FOUND', 'Obligation not found.');
         }
         const body = (req.body ?? {}) as Record<string, unknown>;
+        const nextAmountUsd =
+          body['amount_usd'] !== undefined ? Number(body['amount_usd']) : existing.amountUsd;
+        if (!Number.isFinite(nextAmountUsd) || nextAmountUsd <= 0) {
+          throw new HttpError(400, 'INVALID_AMOUNT', 'Obligation amountUsd must be > 0.');
+        }
         const updated: Obligation = {
           ...existing,
           name: body['name'] ? String(body['name']) : existing.name,
           category: body['category']
             ? (String(body['category']) as ObligationCategory)
             : existing.category,
-          amountUsd:
-            body['amount_usd'] !== undefined ? Number(body['amount_usd']) : existing.amountUsd,
+          amountUsd: nextAmountUsd,
           status: 'CONFIRMED',
           active: true,
         };
@@ -683,13 +693,20 @@ export function createApp(config: AppConfig, deps: AppDependencies = {}) {
         const existing = db.listObligations(claims.sub).find((o) => o.id === id);
         if (!existing) throw new HttpError(404, 'NOT_FOUND', 'Obligation not found.');
         const body = (req.body ?? {}) as Record<string, unknown>;
+        let nextAmountUsd: number | undefined;
+        if (body['amount_usd'] !== undefined) {
+          nextAmountUsd = Number(body['amount_usd']);
+          if (!Number.isFinite(nextAmountUsd) || nextAmountUsd <= 0) {
+            throw new HttpError(400, 'INVALID_AMOUNT', 'Obligation amountUsd must be > 0.');
+          }
+        }
         const updated: Obligation = {
           ...existing,
           ...(body['name'] !== undefined ? { name: String(body['name']) } : {}),
           ...(body['category'] !== undefined
             ? { category: String(body['category']) as ObligationCategory }
             : {}),
-          ...(body['amount_usd'] !== undefined ? { amountUsd: Number(body['amount_usd']) } : {}),
+          ...(nextAmountUsd !== undefined ? { amountUsd: nextAmountUsd } : {}),
           ...(body['frequency'] !== undefined
             ? { frequency: String(body['frequency']) as Frequency }
             : {}),
@@ -737,13 +754,17 @@ export function createApp(config: AppConfig, deps: AppDependencies = {}) {
         const existing = db.listRevenues(claims.sub).find((r) => r.id === id);
         if (!existing) throw new HttpError(404, 'NOT_FOUND', 'Revenue stream not found.');
         const body = (req.body ?? {}) as Record<string, unknown>;
+        const nextMonthlyUsd =
+          body['monthly_amount_usd'] !== undefined
+            ? Number(body['monthly_amount_usd'])
+            : existing.monthlyAmountUsd;
+        if (!Number.isFinite(nextMonthlyUsd) || nextMonthlyUsd <= 0) {
+          throw new HttpError(400, 'INVALID_AMOUNT', 'Revenue monthlyAmountUsd must be > 0.');
+        }
         const updated: RevenueStream = {
           ...existing,
           name: body['name'] ? String(body['name']) : existing.name,
-          monthlyAmountUsd:
-            body['monthly_amount_usd'] !== undefined
-              ? Number(body['monthly_amount_usd'])
-              : existing.monthlyAmountUsd,
+          monthlyAmountUsd: nextMonthlyUsd,
           status: 'CONFIRMED',
           active: true,
         };
@@ -763,12 +784,17 @@ export function createApp(config: AppConfig, deps: AppDependencies = {}) {
         const existing = db.listRevenues(claims.sub).find((r) => r.id === id);
         if (!existing) throw new HttpError(404, 'NOT_FOUND', 'Revenue stream not found.');
         const body = (req.body ?? {}) as Record<string, unknown>;
+        let nextMonthlyUsd: number | undefined;
+        if (body['monthly_amount_usd'] !== undefined) {
+          nextMonthlyUsd = Number(body['monthly_amount_usd']);
+          if (!Number.isFinite(nextMonthlyUsd) || nextMonthlyUsd <= 0) {
+            throw new HttpError(400, 'INVALID_AMOUNT', 'Revenue monthlyAmountUsd must be > 0.');
+          }
+        }
         const updated: RevenueStream = {
           ...existing,
           ...(body['name'] !== undefined ? { name: String(body['name']) } : {}),
-          ...(body['monthly_amount_usd'] !== undefined
-            ? { monthlyAmountUsd: Number(body['monthly_amount_usd']) }
-            : {}),
+          ...(nextMonthlyUsd !== undefined ? { monthlyAmountUsd: nextMonthlyUsd } : {}),
           ...(body['active'] !== undefined ? { active: Boolean(body['active']) } : {}),
           ...(body['status'] !== undefined
             ? { status: String(body['status']) as RevenueStream['status'] }
@@ -817,8 +843,34 @@ export function createApp(config: AppConfig, deps: AppDependencies = {}) {
           };
         }
         const current = db.getPolicy(claims.sub);
-        const body = (req.body ?? {}) as Partial<PolicyConfig>;
-        const next: PolicyConfig = { ...current, ...body };
+        const body = (req.body ?? {}) as Record<string, unknown>;
+        const numField = (key: keyof PolicyConfig, min: number, max: number): number => {
+          if (body[key] === undefined) return current[key] as number;
+          const val = Number(body[key]);
+          if (!Number.isFinite(val) || val < min || val > max) {
+            throw new HttpError(400, 'INVALID_POLICY', `Policy ${key} must be between ${min} and ${max}.`);
+          }
+          return val;
+        };
+        const next: PolicyConfig = {
+          minMarketRunwayMonths: numField('minMarketRunwayMonths', 0.5, 60),
+          payrollLookaheadDays: numField('payrollLookaheadDays', 1, 365),
+          maxVolatileExposurePct: numField('maxVolatileExposurePct', 0, 100),
+          preferredStablecoin:
+            typeof body['preferredStablecoin'] === 'string' && body['preferredStablecoin'].trim()
+              ? body['preferredStablecoin'].trim()
+              : current.preferredStablecoin,
+          depegWarningBps: numField('depegWarningBps', 1, 5000),
+          depegCriticalBps: numField('depegCriticalBps', 1, 5000),
+          maxSwapSlippageBps: numField('maxSwapSlippageBps', 1, 5000),
+          maxSwapPriceImpactBps: numField('maxSwapPriceImpactBps', 1, 5000),
+          dataFreshnessWindowMinutes: numField('dataFreshnessWindowMinutes', 1, 1440),
+          floatWindowDays: numField('floatWindowDays', 1, 90),
+          largePaymentThresholdUsd: numField('largePaymentThresholdUsd', 1, 100_000_000),
+          alertCooldownHours: numField('alertCooldownHours', 1, 720),
+          hysteresisPct: numField('hysteresisPct', 0, 50),
+          feeReserveSol: numField('feeReserveSol', 0, 10),
+        };
         return {
           statusCode: 200,
           headers: responseHeaders,
@@ -939,7 +991,10 @@ export function createApp(config: AppConfig, deps: AppDependencies = {}) {
           outputMint: USDC_MINT,
         });
 
-        const priceImpactBps = Math.round(Number(jupQuote.priceImpactPct) * 10_000);
+        const rawPriceImpact = Number(jupQuote.priceImpactPct);
+        const priceImpactBps = Number.isFinite(rawPriceImpact)
+          ? Math.round(rawPriceImpact * 10_000)
+          : 0;
         if (priceImpactBps > policy.maxSwapPriceImpactBps) {
           throw new HttpError(
             422,
@@ -1339,12 +1394,22 @@ export function createApp(config: AppConfig, deps: AppDependencies = {}) {
         }
       }
 
+      const forwardedFor = req.headers['x-forwarded-for'];
+      const rawForwarded = Array.isArray(forwardedFor) ? forwardedFor[0] : forwardedFor;
+      const clientIp =
+        rawForwarded?.split(',')[0]?.trim() ||
+        (Array.isArray(req.headers['x-real-ip'])
+          ? req.headers['x-real-ip'][0]
+          : req.headers['x-real-ip']) ||
+        req.socket.remoteAddress ||
+        'unknown';
+
       const result = await dispatch({
         method: req.method ?? 'GET',
         url: req.url ?? '/',
         headers: req.headers,
         body: parsedBody,
-        remoteKey: req.socket.remoteAddress ?? 'unknown',
+        remoteKey: clientIp,
       });
       res.writeHead(result.statusCode, result.headers);
       res.end(result.payload === null ? undefined : JSON.stringify(result.payload));

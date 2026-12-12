@@ -90,7 +90,11 @@ export interface StoredAction {
 
 function resolveSqlitePath(databaseUrl: string): string {
   if (databaseUrl === ':memory:') return ':memory:';
-  const cleaned = databaseUrl.startsWith('file:') ? databaseUrl.slice(5) : databaseUrl;
+  let cleaned = databaseUrl.startsWith('file:') ? databaseUrl.slice(5) : databaseUrl;
+  // On Vercel serverless, the deployment bundle is read-only; only /tmp is writable.
+  if (process.env['VERCEL'] === '1' && !cleaned.startsWith('/tmp/')) {
+    cleaned = path.posix.join('/tmp', path.basename(cleaned) || 'runway.db');
+  }
   const dir = path.dirname(cleaned);
   if (dir && dir !== '.') {
     fs.mkdirSync(dir, { recursive: true });
@@ -102,8 +106,21 @@ export class AppDatabase {
   readonly db: DatabaseSync;
 
   constructor(databaseUrl: string) {
-    this.db = new DatabaseSync(resolveSqlitePath(databaseUrl));
-    this.migrate();
+    const targetPath = resolveSqlitePath(databaseUrl);
+    try {
+      this.db = new DatabaseSync(targetPath);
+      this.migrate();
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException | undefined)?.code;
+      if (targetPath !== ':memory:' && (code === 'EROFS' || code === 'EACCES' || code === 'SQLITE_READONLY')) {
+        const fallbackPath = path.posix.join('/tmp', path.basename(targetPath) || 'runway.db');
+        console.warn(`[runway-db] Falling back to ${fallbackPath} because ${targetPath} is read-only.`);
+        this.db = new DatabaseSync(fallbackPath);
+        this.migrate();
+      } else {
+        throw err;
+      }
+    }
   }
 
   private migrate(): void {

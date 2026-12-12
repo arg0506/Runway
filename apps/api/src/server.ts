@@ -6,6 +6,9 @@ import { loadConfigFromEnv } from './config.ts';
 import { startAlertScheduler } from './scheduler.ts';
 
 function loadLocalEnv(): void {
+  if (process.env['VERCEL'] === '1' || typeof process.loadEnvFile !== 'function') {
+    return;
+  }
   const candidates = [
     path.resolve(process.cwd(), '.env'),
     path.resolve(process.cwd(), '../../.env'),
@@ -42,3 +45,5 @@ process.on('SIGINT', () => {
   clearInterval(schedulerTimer);
   server.close();
 });
+
+export default server;

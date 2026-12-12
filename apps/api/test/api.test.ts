@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { createApp } from '../src/app.ts';
 import { loadConfigFromEnv } from '../src/config.ts';
+import { AppDatabase } from '../src/db.ts';
 import { encodeBase58 } from '../src/crypto.ts';
 import { USDC_MINT, WRAPPED_SOL_MINT } from '@runway/engine';
 
@@ -633,5 +634,103 @@ describe('Core API integration (CoinGecko proxy, detection, runway, stress, swap
       'https://runway.vercel.app',
       'https://runway-preview.vercel.app',
     ]);
+
+    const prevVercel = process.env['VERCEL'];
+    process.env['VERCEL'] = '1';
+    try {
+      const db = new AppDatabase('file:./data/vercel-test-runway.db');
+      assert.equal(db.listWatchedWallets().length >= 0, true);
+      db.db.close();
+    } finally {
+      if (prevVercel === undefined) delete process.env['VERCEL'];
+      else process.env['VERCEL'] = prevVercel;
+    }
+  });
+
+  it('caches keyless CoinGecko spot prices across fallback holdings calls', async () => {
+    const wallet = makeWallet();
+    let spotCalls = 0;
+    const mockFetch: typeof fetch = async (input, init) => {
+      const url = String(input);
+      if (url.includes('simple/price')) {
+        spotCalls += 1;
+        return new Response(JSON.stringify({ solana: { usd: 150 } }), { status: 200 });
+      }
+      if (url === baseConfig.solanaRpcUrl) {
+        const body = JSON.parse(String(init?.body ?? '{}')) as { method?: string };
+        if (body.method === 'getBalance') {
+          return new Response(JSON.stringify({ jsonrpc: '2.0', id: 1, result: { value: 2_000_000_000 } }), {
+            status: 200,
+          });
+        }
+        return new Response(JSON.stringify({ jsonrpc: '2.0', id: 1, result: { value: [] } }), {
+          status: 200,
+        });
+      }
+      return new Response('{}', { status: 404 });
+    };
+
+    const app = createApp({ ...baseConfig, coingeckoApiKey: '' }, { fetchImpl: mockFetch });
+    const headers = await ownerHeaders(app, wallet);
+    const res1 = await app.inject({ method: 'GET', url: '/api/v1/wallet/overview', headers });
+    const res2 = await app.inject({ method: 'GET', url: '/api/v1/wallet/overview', headers });
+    assert.equal(res1.statusCode, 200);
+    assert.equal(res2.statusCode, 200);
+    assert.equal(res1.json().valuation.totalUsd, 300);
+    assert.equal(spotCalls, 1);
+  });
+
+  it('validates horizon_days, obligation/revenue amounts, and policy updates', async () => {
+    const wallet = makeWallet();
+    const app = createApp(
+      { ...baseConfig, coingeckoApiKey: '' },
+      {
+        fetchImpl: async () =>
+          new Response(JSON.stringify({ jsonrpc: '2.0', id: 1, result: { value: [] } }), {
+            status: 200,
+          }),
+      },
+    );
+    const headers = await ownerHeaders(app, wallet);
+
+    const runwayRes = await app.inject({
+      method: 'GET',
+      url: '/api/v1/treasury/runway?horizon_days=not-a-number',
+      headers,
+    });
+    assert.equal(runwayRes.statusCode, 200);
+
+    const badPolicy = await app.inject({
+      method: 'PUT',
+      url: '/api/v1/policy',
+      headers,
+      body: { maxVolatileExposurePct: 150 },
+    });
+    assert.equal(badPolicy.statusCode, 400);
+
+    const createdObl = await app.inject({
+      method: 'POST',
+      url: '/api/v1/obligations',
+      headers,
+      body: {
+        name: 'Infra',
+        category: 'INFRA',
+        payee: 'Payee1111111111111111111111111111111111111111',
+        asset: 'USDC',
+        amount_usd: 100,
+        frequency: 'MONTHLY',
+        next_due_date: '2026-01-01',
+      },
+    });
+    assert.equal(createdObl.statusCode, 201);
+    const oblId = createdObl.json().obligation.id as string;
+
+    const badUpdate = await app.inject({
+      method: 'PUT',
+      url: `/api/v1/obligations/${oblId}`,
+      headers,
+      body: { amount_usd: -50 },
+    });
+    assert.equal(badUpdate.statusCode, 400);
   });
 });

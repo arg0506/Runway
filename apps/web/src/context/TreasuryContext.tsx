@@ -106,17 +106,7 @@ export function TreasuryProvider({ children }: { children: React.ReactNode }) {
   const [webhookUrl, setWebhookUrl] = useState<string | null>(null);
   const [savedWallets, setSavedWallets] = useState<
     Array<{ address: string; totalUsd: number; stableDays: number | null }>
-  >(() => {
-    if (typeof window === 'undefined') return [];
-    try {
-      const raw = localStorage.getItem('runway_saved_wallets');
-      return raw
-        ? (JSON.parse(raw) as Array<{ address: string; totalUsd: number; stableDays: number | null }>)
-        : [];
-    } catch {
-      return [];
-    }
-  });
+  >([]);
 
   const rememberWallet = (address: string, snap: TreasuryAppState['snapshot']) => {
     setSavedWallets((prev) => {
@@ -202,6 +192,19 @@ export function TreasuryProvider({ children }: { children: React.ReactNode }) {
   };
 
   useEffect(() => {
+    try {
+      const raw = localStorage.getItem('runway_saved_wallets');
+      if (raw) {
+        const parsed = JSON.parse(raw) as Array<{
+          address: string;
+          totalUsd: number;
+          stableDays: number | null;
+        }>;
+        if (Array.isArray(parsed)) setSavedWallets(parsed);
+      }
+    } catch {
+      // ignore storage read errors
+    }
     void registerServiceWorker();
     const params = new URLSearchParams(window.location.search);
     const watchParam = params.get('watch');
