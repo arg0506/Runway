@@ -1,6 +1,4 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { lookup } from 'node:dns/promises';
-import { isIP } from 'node:net';
 import {
   analyzeTreasury,
   computeHistoricalReplay,
@@ -20,7 +18,7 @@ import type {
   RevenueStream,
   StressScenario,
 } from '@runway/engine';
-import { CoinGeckoClient } from './coingecko.ts';
+import { CoinGeckoClient, CoinGeckoUpstreamError } from './coingecko.ts';
 import type { AppConfig } from './config.ts';
 import {
   isValidSolanaAddress,
@@ -34,6 +32,11 @@ import {
 import { AppDatabase, type StoredAction } from './db.ts';
 import { JupiterClient, type JupiterQuoteResponse } from './jupiter.ts';
 import { syncWalletAlerts } from './scheduler.ts';
+import {
+  assertSafeWebhookUrl,
+  defaultResolveHost,
+  WebhookValidationError,
+} from './security.ts';
 import { SolanaRpcClient } from './solana.ts';
 
 export interface AppDependencies {
@@ -67,76 +70,6 @@ class HttpError extends Error {
   }
 }
 
-function isPrivateIp(address: string): boolean {
-  const version = isIP(address);
-  if (version === 4) {
-    const [a, b] = address.split('.').map(Number);
-    return (
-      a === 0 ||
-      a === 10 ||
-      a === 127 ||
-      (a === 169 && b === 254) ||
-      (a === 172 && b! >= 16 && b! <= 31) ||
-      (a === 192 && b === 168) ||
-      (a === 100 && b! >= 64 && b! <= 127)
-    );
-  }
-  if (version === 6) {
-    const lower = address.toLowerCase();
-    if (lower === '::' || lower === '::1') return true;
-    if (lower.startsWith('fc') || lower.startsWith('fd')) return true;
-    if (/^fe[89ab]/.test(lower)) return true;
-    if (lower.startsWith('::ffff:')) return isPrivateIp(lower.slice(7));
-    return false;
-  }
-  return true;
-}
-
-async function assertSafeWebhookUrl(
-  rawUrl: string,
-  allowedHosts: string[],
-  resolveHost: (hostname: string) => Promise<string[]>,
-): Promise<void> {
-  let parsed: URL;
-  try {
-    parsed = new URL(rawUrl);
-  } catch {
-    throw new HttpError(400, 'INVALID_URL', 'Webhook URL must be valid.');
-  }
-  if (parsed.protocol !== 'https:') {
-    throw new HttpError(400, 'INSECURE_URL', 'Webhook URL must use HTTPS.');
-  }
-
-  const hostname = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
-  if (
-    hostname === 'localhost' ||
-    hostname.endsWith('.localhost') ||
-    hostname.endsWith('.local')
-  ) {
-    throw new HttpError(400, 'PRIVATE_ADDRESS', 'Webhook must not target localhost or a local domain.');
-  }
-  if (allowedHosts.length > 0 && !allowedHosts.includes(hostname)) {
-    throw new HttpError(400, 'HOST_NOT_ALLOWED', 'Webhook host is not allow-listed.');
-  }
-  if (isIP(hostname) !== 0 && isPrivateIp(hostname)) {
-    throw new HttpError(400, 'PRIVATE_ADDRESS', 'Webhook must not target a private address.');
-  }
-
-  let addresses: string[];
-  try {
-    addresses = await resolveHost(hostname);
-  } catch {
-    throw new HttpError(400, 'UNRESOLVABLE_HOST', 'Webhook host could not be resolved.');
-  }
-  if (addresses.length === 0 || addresses.some(isPrivateIp)) {
-    throw new HttpError(
-      400,
-      'PRIVATE_ADDRESS',
-      'Webhook must not resolve to a private address.',
-    );
-  }
-}
-
 function buildSiwsMessage(input: {
   domain: string;
   address: string;
@@ -165,12 +98,7 @@ function parseNonceFromMessage(message: string): string | null {
 export function createApp(config: AppConfig, deps: AppDependencies = {}) {
   const db = new AppDatabase(config.databaseUrl);
   const fetchImpl = deps.fetchImpl ?? fetch;
-  const resolveHost =
-    deps.resolveHost ??
-    (async (hostname: string) => {
-      const rows = await lookup(hostname, { all: true });
-      return rows.map((row) => row.address);
-    });
+  const resolveHost = deps.resolveHost ?? defaultResolveHost;
   const coingecko = new CoinGeckoClient(config, fetchImpl);
   const solanaRpc = new SolanaRpcClient(config, fetchImpl);
   const jupiter = new JupiterClient(config, fetchImpl);
@@ -253,16 +181,20 @@ export function createApp(config: AppConfig, deps: AppDependencies = {}) {
     const origin = Array.isArray(originHeader) ? originHeader[0] : originHeader;
     const isLocalDevOrigin =
       typeof origin === 'string' && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
-    const corsOrigin =
-      origin && (config.allowedOrigins.includes(origin) || (config.siwsDomain.startsWith('localhost:') && isLocalDevOrigin))
-        ? origin
-        : config.allowedOrigins[0] ?? '*';
+    const allowWildcardCors = config.allowedOrigins.includes('*');
+    const isOriginAllowed =
+      typeof origin === 'string' &&
+      (config.allowedOrigins.includes(origin) ||
+        (config.siwsDomain.startsWith('localhost:') && isLocalDevOrigin));
 
     const responseHeaders: Record<string, string> = {
       'content-type': 'application/json; charset=utf-8',
-      'access-control-allow-origin': corsOrigin,
-      ...(corsOrigin !== '*' ? { vary: 'Origin' } : {}),
-      'access-control-allow-methods': 'GET,POST,PUT,DELETE,OPTIONS',
+      ...(allowWildcardCors
+        ? { 'access-control-allow-origin': '*' }
+        : isOriginAllowed && origin
+          ? { 'access-control-allow-origin': origin, vary: 'Origin' }
+          : { vary: 'Origin' }),
+      'access-control-allow-methods': 'GET,HEAD,POST,PUT,DELETE,OPTIONS',
       'access-control-allow-headers': 'Content-Type,Authorization',
       'x-content-type-options': 'nosniff',
       'x-frame-options': 'DENY',
@@ -278,13 +210,16 @@ export function createApp(config: AppConfig, deps: AppDependencies = {}) {
       checkRateLimit(req.remoteKey);
 
       if (
-        method === 'GET' &&
+        (method === 'GET' || method === 'HEAD') &&
         (pathname === '/health' || pathname === '/api/health' || pathname === '/api/v1/health')
       ) {
         return {
           statusCode: 200,
           headers: responseHeaders,
-          payload: { ok: true, service: 'runway-api', timestamp: new Date().toISOString() },
+          payload:
+            method === 'HEAD'
+              ? null
+              : { ok: true, service: 'runway-api', timestamp: new Date().toISOString() },
         };
       }
 
@@ -862,7 +797,7 @@ export function createApp(config: AppConfig, deps: AppDependencies = {}) {
               : current.preferredStablecoin,
           depegWarningBps: numField('depegWarningBps', 1, 5000),
           depegCriticalBps: numField('depegCriticalBps', 1, 5000),
-          maxSwapSlippageBps: numField('maxSwapSlippageBps', 1, 5000),
+          maxSwapSlippageBps: numField('maxSwapSlippageBps', 1, 50),
           maxSwapPriceImpactBps: numField('maxSwapPriceImpactBps', 1, 5000),
           dataFreshnessWindowMinutes: numField('dataFreshnessWindowMinutes', 1, 1440),
           floatWindowDays: numField('floatWindowDays', 1, 90),
@@ -1323,6 +1258,20 @@ export function createApp(config: AppConfig, deps: AppDependencies = {}) {
       throw new HttpError(404, 'NOT_FOUND', `Route not found: ${method} ${pathname}`);
     } catch (err) {
       if (err instanceof HttpError) {
+        return {
+          statusCode: err.statusCode,
+          headers: responseHeaders,
+          payload: { error: { code: err.code, message: err.message } },
+        };
+      }
+      if (err instanceof WebhookValidationError) {
+        return {
+          statusCode: 400,
+          headers: responseHeaders,
+          payload: { error: { code: err.code, message: err.message } },
+        };
+      }
+      if (err instanceof CoinGeckoUpstreamError) {
         return {
           statusCode: err.statusCode,
           headers: responseHeaders,

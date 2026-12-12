@@ -25,25 +25,32 @@ loadLocalEnv();
 const config = loadConfigFromEnv();
 const app = createApp(config);
 
-const server = http.createServer((req, res) => {
-  void app.handleNodeRequest(req, res);
-});
+export default async function handler(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+): Promise<void> {
+  await app.handleNodeRequest(req, res);
+}
 
-const schedulerTimer = startAlertScheduler({
-  intervalSeconds: config.alertIntervalSeconds,
-  db: app.db,
-  coingecko: app.coingecko,
-  config,
-});
-schedulerTimer.unref?.();
+if (process.env['VERCEL'] !== '1') {
+  const server = http.createServer((req, res) => {
+    void app.handleNodeRequest(req, res);
+  });
 
-server.listen(config.port, () => {
-  console.log(`Runway Treasury API listening on http://localhost:${config.port}`);
-});
+  const schedulerTimer = startAlertScheduler({
+    intervalSeconds: config.alertIntervalSeconds,
+    db: app.db,
+    coingecko: app.coingecko,
+    config,
+  });
+  schedulerTimer.unref?.();
 
-process.on('SIGINT', () => {
-  clearInterval(schedulerTimer);
-  server.close();
-});
+  server.listen(config.port, () => {
+    console.log(`Runway Treasury API listening on http://localhost:${config.port}`);
+  });
 
-export default server;
+  process.on('SIGINT', () => {
+    clearInterval(schedulerTimer);
+    server.close();
+  });
+}

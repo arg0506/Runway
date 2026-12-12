@@ -10,7 +10,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import type { ApiAlertRecord, AuthSession } from '../lib/types.ts';
-import { RunwayWatermark } from '../components/BrandLogo.tsx';
+import { CoinGeckoAttribution, RunwayWatermark } from '../components/BrandLogo.tsx';
 
 export function GuardView({
   session,
@@ -189,6 +189,13 @@ export function GuardView({
           </div>
         </div>
       )}
+      {/* Attribution */}
+      <div style={{ fontSize: '0.82rem' }}>
+        <CoinGeckoAttribution
+          label="Data by CoinGecko"
+          suffix="· On-chain balances & 2-sample depeg feed"
+        />
+      </div>
     </div>
   );
 }

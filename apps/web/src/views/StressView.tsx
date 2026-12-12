@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { History, SlidersHorizontal, Sparkles, TrendingDown } from 'lucide-react';
 import { analyzeTreasury, USDC_MINT, type StressScenario } from '@runway/engine';
 import { AssetLogo } from '../components/AssetLogo.tsx';
@@ -38,8 +38,19 @@ export function StressView({
   const [horizonDays, setHorizonDays] = useState<7 | 30 | 90>(90);
   const [rebalanceUsd, setRebalanceUsd] = useState<number>(0);
   const [busy, setBusy] = useState(false);
+  const debounceRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (debounceRef.current !== null) window.clearTimeout(debounceRef.current);
+    };
+  }, []);
 
   const applyAndRun = async (next: StressScenario) => {
+    if (debounceRef.current !== null) {
+      window.clearTimeout(debounceRef.current);
+      debounceRef.current = null;
+    }
     setScenario(next);
     setBusy(true);
     try {
@@ -47,6 +58,17 @@ export function StressView({
     } finally {
       setBusy(false);
     }
+  };
+
+  const scheduleRun = (next: StressScenario) => {
+    setScenario(next);
+    if (debounceRef.current !== null) {
+      window.clearTimeout(debounceRef.current);
+    }
+    debounceRef.current = window.setTimeout(() => {
+      debounceRef.current = null;
+      void applyAndRun(next);
+    }, 240);
   };
 
   const base = state.snapshot;
@@ -134,7 +156,7 @@ export function StressView({
                   value={scenario.solDrawdownPct}
                   onChange={(e) => {
                     const val = Math.min(99, Math.max(0, Number(e.target.value) || 0));
-                    void applyAndRun({ ...scenario, solDrawdownPct: val });
+                    scheduleRun({ ...scenario, solDrawdownPct: val });
                   }}
                   style={{ width: 84, padding: '5px 8px' }}
                 />
@@ -198,7 +220,7 @@ export function StressView({
                     value={scenario.revenueMonths}
                     onChange={(e) => {
                       const months = Math.min(12, Math.max(1, Number(e.target.value) || 1));
-                      void applyAndRun({ ...scenario, revenueMonths: months });
+                      scheduleRun({ ...scenario, revenueMonths: months });
                     }}
                     style={{ width: 72, padding: '5px 8px' }}
                   />

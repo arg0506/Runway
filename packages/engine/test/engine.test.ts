@@ -2,6 +2,8 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   valuateHoldings,
+  computeBurnMetrics,
+  detectRecurringFlows,
   analyzeTreasury,
   runStressTest,
   computeHistoricalReplay,
@@ -10,6 +12,8 @@ import {
   shouldResolveWithHysteresis,
   isInCooldown,
   DEFAULT_POLICY,
+  USDC_MINT,
+  WRAPPED_SOL_MINT,
 } from '../src/index.ts';
 
 describe('Valuation & data quality rules (§6.1, §9.4)', () => {
@@ -194,5 +198,52 @@ describe('Historical replay, depeg, hysteresis & cooldown (§8.3, §9.2, §9.4)'
 
     assert.equal(isInCooldown('2026-12-06T12:00:00Z', '2026-12-06T10:00:00Z'), true);
     assert.equal(isInCooldown('2026-12-06T12:00:00Z', '2026-12-06T14:00:00Z'), false);
+  });
+
+  it('guards against negative/NaN holding & burn inputs and deduplicates duplicate transfer signatures', () => {
+    const val = valuateHoldings([
+      { mint: USDC_MINT, symbol: 'USDC', amount: -500, priceUsd: 1, isStablecoin: true },
+      { mint: WRAPPED_SOL_MINT, symbol: 'SOL', amount: Number.NaN, priceUsd: 150, isStablecoin: false },
+      { mint: 'GOOD', symbol: 'GOOD', amount: 100, priceUsd: 2, isStablecoin: false },
+    ]);
+    assert.equal(val.stableUsd, 0);
+    assert.equal(val.volatileUsd, 200);
+    assert.equal(val.totalUsd, 200);
+
+    const burn = computeBurnMetrics(
+      [
+        {
+          id: 'neg',
+          name: 'Neg',
+          category: 'OTHER',
+          payee: 'P',
+          asset: 'USDC',
+          amountUsd: -100,
+          frequency: 'MONTHLY',
+          nextDueDate: '2026-12-10',
+          essential: true,
+          active: true,
+          origin: 'MANUAL',
+          status: 'CONFIRMED',
+        },
+      ],
+      [],
+    );
+    assert.equal(burn.grossBurnMonthlyUsd, 0);
+
+    const detected = detectRecurringFlows({
+      walletAddress: 'Treasury111',
+      asOfDate: '2026-12-10',
+      transfers: [
+        { signature: 'in1', timestamp: '2026-10-10T00:00:00Z', direction: 'IN', counterparty: 'Cust1', mint: USDC_MINT, symbol: 'USDC', amount: 1000, usdValue: 1000 },
+        { signature: 'in1', timestamp: '2026-10-10T00:00:00Z', direction: 'IN', counterparty: 'Cust1', mint: USDC_MINT, symbol: 'USDC', amount: 1000, usdValue: 1000 },
+        { signature: 'o1', timestamp: '2026-10-01T00:00:00Z', direction: 'OUT', counterparty: 'Emp1', mint: USDC_MINT, symbol: 'USDC', amount: 500, usdValue: 500 },
+        { signature: 'o1', timestamp: '2026-10-01T00:00:00Z', direction: 'OUT', counterparty: 'Emp1', mint: USDC_MINT, symbol: 'USDC', amount: 500, usdValue: 500 },
+        { signature: 'o2', timestamp: '2026-11-01T00:00:00Z', direction: 'OUT', counterparty: 'Emp1', mint: USDC_MINT, symbol: 'USDC', amount: 500, usdValue: 500 },
+        { signature: 'o3', timestamp: '2026-12-01T00:00:00Z', direction: 'OUT', counterparty: 'Emp1', mint: USDC_MINT, symbol: 'USDC', amount: 500, usdValue: 500 },
+      ],
+    });
+    assert.equal(detected.trailing90dInflowUsd, 1000);
+    assert.equal(detected.obligations.length, 1);
   });
 });

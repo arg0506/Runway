@@ -23,7 +23,13 @@ export function SculpturalHorizon({
     let height = 0;
     let dpr = 1;
     let rafId = 0;
+    let resizeRaf = 0;
+    let isVisible = true;
     let staticBg: HTMLCanvasElement | null = null;
+    let cellCols = 0;
+    let cellRows = 0;
+    let cellFracs = new Float32Array(0);
+    let lastDrawMs = 0;
 
     const buildStaticBackdrop = (w: number, h: number) => {
       const off = document.createElement('canvas');
@@ -190,6 +196,19 @@ export function SculpturalHorizon({
         Math.min(960, Math.floor(width * 0.8)),
         Math.min(600, Math.floor(height * 0.8)),
       );
+      const cellW = 14;
+      const cellH = 16;
+      const maxSkyY =
+        variant === 'banner' ? height * 0.55 : variant === 'closing' ? height * 0.85 : height * 0.36;
+      cellCols = Math.ceil(width / cellW);
+      cellRows = Math.ceil(maxSkyY / cellH);
+      cellFracs = new Float32Array(cellCols * cellRows);
+      for (let r = 0; r < cellRows; r++) {
+        for (let c = 0; c < cellCols; c++) {
+          const seed = Math.sin(c * 17.3 + r * 31.7) * 43758.5453;
+          cellFracs[r * cellCols + c] = seed - Math.floor(seed);
+        }
+      }
     };
 
     const draw = (timeMs: number) => {
@@ -203,58 +222,101 @@ export function SculpturalHorizon({
       const t = reducedMotion ? 0 : timeMs * 0.001;
       const cellW = 14;
       const cellH = 16;
-      const cols = Math.ceil(width / cellW);
-      const maxSkyY = variant === 'banner' ? height * 0.55 : variant === 'closing' ? height * 0.85 : height * 0.36;
-      const rows = Math.ceil(maxSkyY / cellH);
+      const cols = cellCols;
+      const rows = cellRows;
 
       ctx.font = '600 11px ui-monospace, SFMono-Regular, Menlo, monospace';
       ctx.textBaseline = 'top';
+
+      const charStep = reducedMotion ? 0 : Math.floor(t * 0.8);
+      const intensity = variant === 'banner' ? 0.22 : variant === 'closing' ? 0.28 : 0.36;
 
       for (let r = 0; r < rows; r++) {
         const yFade =
           variant === 'closing'
             ? Math.min(1, r / Math.max(1, rows)) * 0.75
             : Math.max(0, 1 - r / Math.max(1, rows));
+        const rowOffset = r * cols;
+        const yPos = r * cellH + 4;
         for (let c = 0; c < cols; c++) {
-          const seed = Math.sin(c * 17.3 + r * 31.7) * 43758.5453;
-          const frac = seed - Math.floor(seed);
+          const frac = cellFracs[rowOffset + c]!;
           if (frac < 0.36) continue;
 
           const wave = reducedMotion ? 0.5 : 0.5 + 0.5 * Math.sin(t * 1.1 + c * 0.25 + r * 0.4);
-          const intensity = variant === 'banner' ? 0.22 : variant === 'closing' ? 0.28 : 0.36;
           const alpha = (0.08 + wave * intensity) * yFade;
           if (alpha < 0.04) continue;
 
-          const charIdx = Math.floor((frac * 100 + (reducedMotion ? 0 : Math.floor(t * 0.8))) % MATRIX_CHARS.length);
+          const charIdx = Math.floor((frac * 100 + charStep) % MATRIX_CHARS.length);
           const ch = MATRIX_CHARS[charIdx]!;
           if (ch === ' ') continue;
 
-          ctx.fillStyle = `rgba(255, 255, 255, ${alpha.toFixed(3)})`;
-          ctx.fillText(ch, c * cellW + 3, r * cellH + 4);
+          ctx.fillStyle = `rgba(255, 255, 255, ${alpha.toFixed(2)})`;
+          ctx.fillText(ch, c * cellW + 3, yPos);
         }
       }
     };
 
+    const stopLoop = () => {
+      if (rafId) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    };
+
+    const loop = (now: number) => {
+      if (!isVisible || document.hidden) {
+        rafId = 0;
+        return;
+      }
+      if (now - lastDrawMs >= 40) {
+        lastDrawMs = now;
+        draw(now);
+      }
+      rafId = window.requestAnimationFrame(loop);
+    };
+
+    const startLoop = () => {
+      if (reducedMotion || rafId || !isVisible || document.hidden) return;
+      rafId = window.requestAnimationFrame(loop);
+    };
+
     resize();
+    draw(0);
+
     const ro = new ResizeObserver(() => {
-      resize();
-      if (reducedMotion) draw(0);
+      if (resizeRaf) return;
+      resizeRaf = window.requestAnimationFrame(() => {
+        resizeRaf = 0;
+        resize();
+        draw(performance.now());
+      });
     });
     ro.observe(canvas);
 
-    if (reducedMotion) {
-      draw(0);
-    } else {
-      const loop = (now: number) => {
-        draw(now);
-        rafId = window.requestAnimationFrame(loop);
-      };
-      rafId = window.requestAnimationFrame(loop);
-    }
+    const io = new IntersectionObserver(
+      (entries) => {
+        isVisible = entries.some((e) => e.isIntersecting);
+        if (isVisible) startLoop();
+        else stopLoop();
+      },
+      { rootMargin: '120px 0px' },
+    );
+    io.observe(canvas);
+
+    const onVisibility = () => {
+      if (document.hidden) stopLoop();
+      else startLoop();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+
+    startLoop();
 
     return () => {
       ro.disconnect();
-      if (rafId) window.cancelAnimationFrame(rafId);
+      io.disconnect();
+      document.removeEventListener('visibilitychange', onVisibility);
+      if (resizeRaf) window.cancelAnimationFrame(resizeRaf);
+      stopLoop();
     };
   }, [variant]);
 

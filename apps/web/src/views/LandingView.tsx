@@ -18,8 +18,8 @@ const STAT_ITEMS: Array<{
     id: 'coverage',
     kind: 'cycle',
     value: '18.2D',
-    kicker: 'STABLE COVERAGE',
-    body: 'Runway isolates allowlisted USDC and USDT at observed prices from volatile SOL, scanning 120 days of recurring payroll and vendor obligations (30.4375 d/mo).',
+    kicker: 'STABLE COVERAGE · SAMPLE DATA',
+    body: 'Sample treasury ($8,000 USDC + 100 SOL): isolates allowlisted USDC/USDT at observed prices from volatile SOL, scanning 120 days of recurring payroll and vendor obligations (30.4375 d/mo).',
   },
   {
     id: 'custody',
@@ -84,7 +84,7 @@ const FAQ_ITEMS = [
   },
   {
     q: 'How fast are stress tests and Jupiter rebalance quotes?',
-    a: 'Crash simulations (−30% SOL drawdowns and historical replay) run instantaneously, and Jupiter swap quotes calculate exact USDC sizing to restore policy caps.',
+    a: 'Sample-mode simulations run directly in your browser, while live wallet stress tests (−30% SOL drawdowns, 365-day CoinGecko historical replay) and Jupiter rebalance quotes calculate exact USDC sizing via the Runway API.',
   },
   {
     q: 'Can I explore the full dashboard without a wallet?',
@@ -140,7 +140,7 @@ export function LandingView({
           bestStat = idx;
         }
       });
-      setActiveStat(bestStat);
+      setActiveStat((prev) => (prev === bestStat ? prev : bestStat));
 
       let bestFeat = 0;
       let bestFeatDist = Infinity;
@@ -154,7 +154,7 @@ export function LandingView({
           bestFeat = idx;
         }
       });
-      setActiveFeature(bestFeat);
+      setActiveFeature((prev) => (prev === bestFeat ? prev : bestFeat));
     };
 
     let raf = 0;
@@ -223,7 +223,7 @@ export function LandingView({
               width={1600}
               height={900}
               fetchPriority="high"
-              decoding="sync"
+              decoding="async"
               alt="Hands framing glowing orbital core"
               className="lp-hero-bg-img"
             />
@@ -306,7 +306,7 @@ export function LandingView({
               </div>
 
               <p className="lp-hero-sub lp-anim-fade-1">
-                Fast, non-custodial coverage &amp; risk control.
+                Solana treasury &amp; payroll intelligence: separate USDC cash from SOL volatility.
               </p>
 
               <div className="lp-anim-fade-2">

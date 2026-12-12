@@ -25,14 +25,15 @@ export function computeBurnMetrics(
     (r) => r.active && r.status === 'CONFIRMED',
   );
 
-  const grossBurnMonthlyUsd = confirmedObligations.reduce(
-    (sum, o) => sum + o.amountUsd * FREQUENCY_TO_MONTHLY[o.frequency],
-    0,
-  );
-  const expectedRevenueMonthlyUsd = confirmedRevenues.reduce(
-    (sum, r) => sum + r.monthlyAmountUsd,
-    0,
-  );
+  const grossBurnMonthlyUsd = confirmedObligations.reduce((sum, o) => {
+    const safeAmount = Number.isFinite(o.amountUsd) && o.amountUsd > 0 ? o.amountUsd : 0;
+    return sum + safeAmount * FREQUENCY_TO_MONTHLY[o.frequency];
+  }, 0);
+  const expectedRevenueMonthlyUsd = confirmedRevenues.reduce((sum, r) => {
+    const safeMonthly =
+      Number.isFinite(r.monthlyAmountUsd) && r.monthlyAmountUsd > 0 ? r.monthlyAmountUsd : 0;
+    return sum + safeMonthly;
+  }, 0);
   const netBurnMonthlyUsd = Math.max(0, grossBurnMonthlyUsd - expectedRevenueMonthlyUsd);
 
   return {
@@ -161,6 +162,8 @@ export function buildCashflowProjection(input: {
 
   for (const obl of input.obligations) {
     if (!obl.active || obl.status !== 'CONFIRMED') continue;
+    const safeAmount = Number.isFinite(obl.amountUsd) && obl.amountUsd > 0 ? obl.amountUsd : 0;
+    if (safeAmount <= 0) continue;
     let cursor: Date | null = parseUtcDate(obl.nextDueDate);
 
     while (cursor !== null) {
@@ -172,10 +175,10 @@ export function buildCashflowProjection(input: {
           name: obl.name,
           kind: 'OBLIGATION',
           category: obl.category,
-          amountUsd: obl.amountUsd,
+          amountUsd: safeAmount,
         });
         if (offset <= floatWindowDays) {
-          obligationsInFloatWindow += obl.amountUsd;
+          obligationsInFloatWindow += safeAmount;
         }
       }
       cursor = advanceByFrequency(cursor, obl.frequency);
@@ -185,8 +188,13 @@ export function buildCashflowProjection(input: {
   if (includeRevenue) {
     for (const rev of input.revenues) {
       if (!rev.active || rev.status !== 'CONFIRMED') continue;
+      const safeMonthly =
+        Number.isFinite(rev.monthlyAmountUsd) && rev.monthlyAmountUsd > 0
+          ? rev.monthlyAmountUsd
+          : 0;
+      if (safeMonthly <= 0) continue;
       const perEventUsd =
-        rev.monthlyAmountUsd / (FREQUENCY_TO_MONTHLY[rev.frequency] || 1);
+        safeMonthly / (FREQUENCY_TO_MONTHLY[rev.frequency] || 1);
       let cursor: Date | null = parseUtcDate(rev.nextExpectedDate);
 
       while (cursor !== null) {

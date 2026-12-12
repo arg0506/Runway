@@ -35,6 +35,17 @@ export interface AttributionMeta {
   observedAt: string;
 }
 
+export class CoinGeckoUpstreamError extends Error {
+  readonly statusCode: number;
+  readonly code: string;
+
+  constructor(statusCode: number, code: string, message: string) {
+    super(message);
+    this.statusCode = statusCode;
+    this.code = code;
+  }
+}
+
 export class CoinGeckoClient {
   private readonly config: AppConfig;
   private readonly fetchImpl: typeof fetch;
@@ -63,12 +74,7 @@ export class CoinGeckoClient {
       headers['x-cg-pro-api-key'] = this.config.coingeckoApiKey;
     }
 
-    const res = await this.fetchImpl(`${base}${path}`, { headers });
-    if (!res.ok) {
-      throw new Error(`CoinGecko API error (${res.status}) on ${path}`);
-    }
-
-    const json = (await res.json()) as T;
+    const json = await this.fetchValidatedJson<T>(`${base}${path}`, headers, path);
     if (this.cache.size > 200) {
       for (const [k, entry] of this.cache) {
         if (entry.expiresAtMs <= now) this.cache.delete(k);
@@ -81,6 +87,45 @@ export class CoinGeckoClient {
     });
 
     return { data: json, cached: false, fetchedAtMs: now };
+  }
+
+  private async fetchValidatedJson<T>(
+    url: string,
+    headers: Record<string, string>,
+    label: string,
+  ): Promise<T> {
+    let res: Response;
+    try {
+      res = await this.fetchImpl(url, {
+        headers,
+        signal: AbortSignal.timeout(8000),
+      });
+    } catch (err) {
+      if (err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError')) {
+        throw new CoinGeckoUpstreamError(504, 'COINGECKO_TIMEOUT', `CoinGecko request timed out (${label}).`);
+      }
+      throw new CoinGeckoUpstreamError(502, 'COINGECKO_NETWORK_ERROR', `Unable to reach CoinGecko (${label}).`);
+    }
+
+    if (!res.ok) {
+      if (res.status === 429) {
+        throw new CoinGeckoUpstreamError(429, 'COINGECKO_RATE_LIMITED', 'CoinGecko API rate limit exceeded; retry shortly.');
+      }
+      if (res.status === 401 || res.status === 403) {
+        throw new CoinGeckoUpstreamError(502, 'COINGECKO_AUTH_ERROR', `CoinGecko API rejected key (${res.status}).`);
+      }
+      throw new CoinGeckoUpstreamError(502, 'COINGECKO_HTTP_ERROR', `CoinGecko API error (${res.status}) on ${label}.`);
+    }
+
+    const rawText = await res.text();
+    if (!rawText.trim()) {
+      throw new CoinGeckoUpstreamError(502, 'COINGECKO_EMPTY_RESPONSE', `CoinGecko returned empty body on ${label}.`);
+    }
+    try {
+      return JSON.parse(rawText) as T;
+    } catch {
+      throw new CoinGeckoUpstreamError(502, 'COINGECKO_INVALID_JSON', `CoinGecko returned invalid JSON on ${label}.`);
+    }
   }
 
   /**
@@ -115,74 +160,67 @@ export class CoinGeckoClient {
     const path = `/onchain/wallets/${encodeURIComponent(address)}/balances?networks=solana`;
 
     if (this.config.coingeckoApiKey) {
-      try {
-        const { data, cached, fetchedAtMs } = await this.requestJson<unknown>(path, 45_000);
+      const { data, cached, fetchedAtMs } = await this.requestJson<unknown>(path, 45_000);
 
-        const observedAt = new Date(fetchedAtMs).toISOString();
-        const dataAgeMinutes = Math.max(0, Math.round((Date.now() - fetchedAtMs) / 60_000));
-        const rows = this.extractBalanceRows(data);
+      const observedAt = new Date(fetchedAtMs).toISOString();
+      const dataAgeMinutes = Math.max(0, Math.round((Date.now() - fetchedAtMs) / 60_000));
+      const rows = this.extractBalanceRows(data);
 
-        const holdings: HoldingInput[] = rows.map((attrs) => {
-          const rawMint = String(attrs['address'] ?? attrs['token_address'] ?? '');
-          const mint =
-            rawMint === NATIVE_SOL_ADDRESS ||
-            String(attrs['token_type'] ?? '').toLowerCase() === 'native'
-              ? WRAPPED_SOL_MINT
-              : rawMint;
-          const symbol = String(attrs['symbol'] ?? (mint === WRAPPED_SOL_MINT ? 'SOL' : 'UNKNOWN'));
-          const name = attrs['name'] ? String(attrs['name']) : undefined;
-          const rawLogo = attrs['image_url'] ?? attrs['logo_url'] ?? attrs['image'];
-          const logoUrl = typeof rawLogo === 'string' && rawLogo.startsWith('http') ? rawLogo : undefined;
-          const amount = Number(attrs['balance'] ?? attrs['amount'] ?? 0);
-          const rawPrice = attrs['price_usd'];
-          const rawValue = attrs['value_usd'];
-          const parsedPrice =
-            rawPrice === null || rawPrice === undefined || rawPrice === '' || rawValue === null
-              ? null
-              : Number(rawPrice);
-          const rawReserve = attrs['total_reserve_in_usd'];
-          const poolLiquidityUsd =
-            rawReserve !== null && rawReserve !== undefined && rawReserve !== '' && Number.isFinite(Number(rawReserve))
-              ? Number(rawReserve)
-              : undefined;
-          const isStablecoin = ALLOWLISTED_STABLECOIN_MINTS.has(mint);
-
-          return {
-            mint,
-            symbol,
-            ...(name ? { name } : {}),
-            ...(logoUrl ? { logoUrl } : {}),
-            ...(poolLiquidityUsd !== undefined ? { poolLiquidityUsd } : {}),
-            amount: Number.isFinite(amount) ? amount : 0,
-            priceUsd: parsedPrice !== null && Number.isFinite(parsedPrice) ? parsedPrice : null,
-            isStablecoin,
-            observedAt,
-          };
-        });
+      const holdings: HoldingInput[] = rows.map((attrs) => {
+        const rawMint = String(attrs['address'] ?? attrs['token_address'] ?? '');
+        const mint =
+          rawMint === NATIVE_SOL_ADDRESS ||
+          String(attrs['token_type'] ?? '').toLowerCase() === 'native'
+            ? WRAPPED_SOL_MINT
+            : rawMint;
+        const symbol = String(attrs['symbol'] ?? (mint === WRAPPED_SOL_MINT ? 'SOL' : 'UNKNOWN'));
+        const name = attrs['name'] ? String(attrs['name']) : undefined;
+        const rawLogo = attrs['image_url'] ?? attrs['logo_url'] ?? attrs['image'];
+        const logoUrl = typeof rawLogo === 'string' && rawLogo.startsWith('http') ? rawLogo : undefined;
+        const amount = Number(attrs['balance'] ?? attrs['amount'] ?? 0);
+        const rawPrice = attrs['price_usd'];
+        const rawValue = attrs['value_usd'];
+        const parsedPrice =
+          rawPrice === null || rawPrice === undefined || rawPrice === '' || rawValue === null
+            ? null
+            : Number(rawPrice);
+        const rawReserve = attrs['total_reserve_in_usd'];
+        const poolLiquidityUsd =
+          rawReserve !== null && rawReserve !== undefined && rawReserve !== '' && Number.isFinite(Number(rawReserve))
+            ? Number(rawReserve)
+            : undefined;
+        const isStablecoin = ALLOWLISTED_STABLECOIN_MINTS.has(mint);
 
         return {
-          holdings,
-          dataQuality: {
-            observedAt,
-            dataAgeMinutes,
-            cached,
-            source: 'coingecko_pro',
-            stale: false,
-            error: null,
-          },
-          attribution: {
-            provider: 'CoinGecko',
-            label: 'Data by CoinGecko',
-            url: 'https://www.coingecko.com',
-            observedAt,
-          },
+          mint,
+          symbol,
+          ...(name ? { name } : {}),
+          ...(logoUrl ? { logoUrl } : {}),
+          ...(poolLiquidityUsd !== undefined ? { poolLiquidityUsd } : {}),
+          amount: Number.isFinite(amount) ? amount : 0,
+          priceUsd: parsedPrice !== null && Number.isFinite(parsedPrice) ? parsedPrice : null,
+          isStablecoin,
+          observedAt,
         };
-      } catch (err) {
-        return this.fallbackHoldingsFromRpc(
-          address,
-          err instanceof Error ? err.message : 'CoinGecko unavailable',
-        );
-      }
+      });
+
+      return {
+        holdings,
+        dataQuality: {
+          observedAt,
+          dataAgeMinutes,
+          cached,
+          source: 'coingecko_pro',
+          stale: false,
+          error: null,
+        },
+        attribution: {
+          provider: 'CoinGecko',
+          label: 'Data by CoinGecko',
+          url: 'https://www.coingecko.com',
+          observedAt,
+        },
+      };
     }
 
     return this.fallbackHoldingsFromRpc(
@@ -240,7 +278,7 @@ export class CoinGeckoClient {
       if (!prices) {
         const priceRes = await this.fetchImpl(
           'https://api.coingecko.com/api/v3/simple/price?ids=solana,usd-coin,tether&vs_currencies=usd',
-          { headers: { accept: 'application/json' } },
+          { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(8000) },
         );
         if (priceRes.ok) {
           prices = (await priceRes.json()) as {
@@ -368,14 +406,11 @@ export class CoinGeckoClient {
       rawPrices = res.data.prices ?? [];
       fetchedAtMs = res.fetchedAtMs;
     } else {
-      const publicRes = await this.fetchImpl(
+      const json = await this.fetchValidatedJson<{ prices?: Array<[number, number]> }>(
         `https://api.coingecko.com/api/v3/coins/${encodeURIComponent(coinId)}/market_chart?vs_currency=usd&days=${days}`,
-        { headers: { accept: 'application/json' } },
+        { accept: 'application/json' },
+        `/coins/${coinId}/market_chart`,
       );
-      if (!publicRes.ok) {
-        throw new Error(`CoinGecko public market_chart error (${publicRes.status})`);
-      }
-      const json = (await publicRes.json()) as { prices?: Array<[number, number]> };
       rawPrices = json.prices ?? [];
     }
 
@@ -391,6 +426,14 @@ export class CoinGeckoClient {
     const prices: HistoricalPricePoint[] = [...byDate.entries()]
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([date, priceUsd]) => ({ date, priceUsd }));
+
+    if (prices.length === 0) {
+      throw new CoinGeckoUpstreamError(
+        502,
+        'COINGECKO_EMPTY_HISTORY',
+        'CoinGecko returned no historical price points.',
+      );
+    }
 
     return {
       prices,
