@@ -260,8 +260,9 @@ describe('VAPID Web Push & Scheduler (§9.2)', () => {
 
     assert.equal(ok, true);
     assert.ok(captured, 'webhook should be delivered');
-    const header = captured!.headers.get('x-runway-signature');
-    const expected = `sha256=${crypto.createHmac('sha256', secret!).update(captured!.body).digest('hex')}`;
+    const delivered = captured as { headers: Headers; body: string };
+    const header = delivered.headers.get('x-runway-signature');
+    const expected = `sha256=${crypto.createHmac('sha256', secret!).update(delivered.body).digest('hex')}`;
     assert.equal(header, expected);
   });
 });

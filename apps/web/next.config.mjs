@@ -2,15 +2,16 @@ import { PHASE_PRODUCTION_BUILD } from 'next/constants.js';
 
 /** @type {import('next').NextConfig} */
 export default function nextConfig(phase) {
-  const isVercel = process.env.VERCEL === '1';
+  const staticExport =
+    process.env.NEXT_OUTPUT_EXPORT === '1' && !process.env.VERCEL && !process.env.VERCEL_ENV;
 
   return {
-    ...(isVercel
-      ? {}
-      : {
+    ...(staticExport
+      ? {
           output: 'export',
           distDir: phase === PHASE_PRODUCTION_BUILD ? 'dist' : '.next',
-        }),
+        }
+      : {}),
     images: {
       unoptimized: true,
     },
