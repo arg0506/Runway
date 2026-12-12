@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { createApp } from '../src/app.ts';
+import { loadConfigFromEnv } from '../src/config.ts';
 import { encodeBase58 } from '../src/crypto.ts';
 import { USDC_MINT, WRAPPED_SOL_MINT } from '@runway/engine';
 
@@ -609,5 +610,28 @@ describe('Core API integration (CoinGecko proxy, detection, runway, stress, swap
     assert.equal(detectRes.json().obligations.length, 1);
     assert.equal(detectRes.json().obligations[0].asset, 'SOL');
     assert.equal(detectRes.json().obligations[0].amountUsd, 1500);
+  });
+
+  it('serves health checks under /health, /api/health, and /api/v1/health and infers Vercel defaults', async () => {
+    const app = createApp(baseConfig);
+    for (const url of ['/health', '/api/health', '/api/v1/health']) {
+      const res = await app.inject({ method: 'GET', url });
+      assert.equal(res.statusCode, 200);
+      assert.equal(res.json().ok, true);
+      assert.equal(res.json().service, 'runway-api');
+    }
+
+    const vercelCfg = loadConfigFromEnv({
+      JWT_SECRET: 'test-secret-minimum-32-chars-for-hs256',
+      VERCEL: '1',
+      VERCEL_PROJECT_PRODUCTION_URL: 'runway.vercel.app',
+      VERCEL_URL: 'runway-preview.vercel.app',
+    });
+    assert.equal(vercelCfg.databaseUrl, 'file:/tmp/runway.db');
+    assert.equal(vercelCfg.siwsDomain, 'runway.vercel.app');
+    assert.deepEqual(vercelCfg.allowedOrigins, [
+      'https://runway.vercel.app',
+      'https://runway-preview.vercel.app',
+    ]);
   });
 });

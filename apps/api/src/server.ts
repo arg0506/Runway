@@ -32,6 +32,7 @@ const schedulerTimer = startAlertScheduler({
   coingecko: app.coingecko,
   config,
 });
+schedulerTimer.unref?.();
 
 server.listen(config.port, () => {
   console.log(`Runway Treasury API listening on http://localhost:${config.port}`);
