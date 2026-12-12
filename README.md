@@ -507,5 +507,5 @@ MIT. Non-custodial. Built for Solana-native treasury teams.
 ## Contact / Support
 
 - Open issues on the repo
-- `#runway` on Discord (if applicable)
-- Email: team@runwaytreasury.example (VAPID subject placeholder)
+- `@arg05_06` on Discord (if applicable)
+- Email: arpanroy0506@gmail.com
