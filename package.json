@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": "24.x"
+    "node": ">=24.0.0"
   },
   "workspaces": [
     "packages/*",
@@ -13,7 +13,7 @@
   "scripts": {
     "dev:api": "npm --workspace=@runway/api run dev",
     "dev:web": "npm --workspace=@runway/web run dev",
-    "build:web": "npm --workspace=@runway/web run build",
+    "build:web": "NEXT_OUTPUT_EXPORT=1 npm --workspace=@runway/web run build",
     "build": "npm run build:web",
     "test:engine": "npm --workspace=@runway/engine test",
     "test:api": "npm --workspace=@runway/api test",

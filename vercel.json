@@ -8,7 +8,8 @@
     },
     "web": {
       "root": "apps/web",
-      "framework": "nextjs"
+      "framework": "nextjs",
+      "outputDirectory": ".next"
     }
   },
   "headers": [
