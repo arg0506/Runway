@@ -271,7 +271,10 @@ export function createApp(config: AppConfig, deps: AppDependencies = {}) {
     try {
       checkRateLimit(req.remoteKey);
 
-      if (method === 'GET' && pathname === '/health') {
+      if (
+        method === 'GET' &&
+        (pathname === '/health' || pathname === '/api/health' || pathname === '/api/v1/health')
+      ) {
         return {
           statusCode: 200,
           headers: responseHeaders,

@@ -1,8 +1,20 @@
 import type { Obligation, PolicyConfig, RevenueStream, StressScenario } from '@runway/engine';
 import type { ApiAlertRecord, AuthSession, SwapQuoteResponse } from './types.ts';
 
-const API_BASE =
-  process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://localhost:8080/api/v1';
+function resolveApiBase(): string {
+  const configured = process.env.NEXT_PUBLIC_API_BASE_URL;
+  if (configured) return configured;
+  if (
+    typeof window !== 'undefined' &&
+    (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') &&
+    window.location.port === '5173'
+  ) {
+    return 'http://localhost:8080/api/v1';
+  }
+  return '/api/v1';
+}
+
+const API_BASE = resolveApiBase();
 
 async function apiFetch<T>(
   path: string,
